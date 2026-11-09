@@ -2,6 +2,7 @@
 	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
+	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import {
 		Layers,
@@ -54,14 +55,7 @@
 					<Layers size={19} />
 					<h2 id="pages-heading">Pages</h2>
 					<span class="count">3</span>
-					<button
-						type="button"
-						class="icon-button btn preset-filled-brand"
-						aria-label="Add page"
-						title="Add page"
-					>
-						<Plus size={17} />
-					</button>
+					<AddPagePopover />
 				</div>
 				<div class="resource-list">
 					<button
