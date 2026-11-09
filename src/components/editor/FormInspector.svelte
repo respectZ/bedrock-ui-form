@@ -2,7 +2,6 @@
 	import {
 		Settings2,
 		Layers,
-		Plus,
 		GripVertical,
 		Heading,
 		MousePointer2,
@@ -13,6 +12,7 @@
 		SlidersHorizontal
 	} from '@lucide/svelte';
 	import PropertyField from './PropertyField.svelte';
+	import AddElementMenu from './AddElementMenu.svelte';
 	import type { Form } from '#lib/model.ts';
 	import { messageForm, modalForm } from './mockup';
 
@@ -96,12 +96,7 @@
 				<Layers size={18} />
 				<h2 id="elements-heading">Elements</h2>
 				<span class="count">{formType === 'modal' ? modalForm.elements.length : 3}</span>
-				<button
-					type="button"
-					class="icon-button btn preset-filled-brand"
-					aria-label="Add element"
-					title="Add element"><Plus size={17} /></button
-				>
+				<AddElementMenu {formType} />
 			</div>
 			<div class="element-list">
 				{#if formType === 'modal'}
@@ -251,13 +246,6 @@
 		color: var(--color-surface-300);
 		text-align: center;
 		font-size: 11px;
-	}
-	.icon-button {
-		width: 30px;
-		height: 30px;
-		margin-left: auto;
-		padding: 0;
-		border-radius: 5px;
 	}
 	.form-type {
 		display: flex;
