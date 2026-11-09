@@ -39,3 +39,16 @@ export const messageForm = {
 	btn1: 'Return to spawn',
 	btn2: 'Cancel'
 } satisfies MessageFormData;
+
+export const textures = [
+	{
+		name: 'Amethyst Shard',
+		path: 'textures/items/amethyst_shard.png',
+		src: '/textures/amethyst_shard.png'
+	},
+	{
+		name: 'Custom Shard',
+		path: 'textures/custom/amethyst_shard.png',
+		src: '/textures/amethyst_shard.png'
+	}
+];

@@ -4,6 +4,7 @@
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
+	import { textures } from '../components/editor/mockup';
 	import {
 		Layers,
 		Images,
@@ -101,7 +102,7 @@
 				<div class="panel-heading">
 					<Images size={19} />
 					<h2 id="textures-heading">Textures</h2>
-					<span class="count">2</span>
+					<span class="count">{textures.length}</span>
 					<button
 						type="button"
 						class="icon-button btn preset-filled-brand"
@@ -112,10 +113,10 @@
 					</button>
 				</div>
 				<div class="resource-list">
-					{#each [{ name: 'Amethyst Shard', path: 'textures/items/amethyst_shard.png' }, { name: 'Custom Shard', path: 'textures/custom/amethyst_shard.png' }] as texture, i (i)}
+					{#each textures as texture (texture.path)}
 						<div class="texture-row">
 							<div class="texture-thumbnail">
-								<img src="/textures/amethyst_shard.png" alt="" width="28" height="28" />
+								<img src={texture.src} alt="" width="28" height="28" />
 							</div>
 							<div class="min-w-0 flex-1">
 								<div class="truncate">{texture.name}</div>

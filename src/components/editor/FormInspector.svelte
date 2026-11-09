@@ -13,8 +13,9 @@
 	} from '@lucide/svelte';
 	import PropertyField from './PropertyField.svelte';
 	import AddElementMenu from './AddElementMenu.svelte';
+	import TexturePicker from './TexturePicker.svelte';
 	import type { Form } from '#lib/model.ts';
-	import { messageForm, modalForm } from './mockup';
+	import { messageForm, modalForm, textures } from './mockup';
 
 	let { formType }: { formType: Form['type'] } = $props();
 	let selectedIndex = $state(0);
@@ -186,21 +187,7 @@
 				</div>
 				<div class="property-fields">
 					<PropertyField label="Text" value="Crystal shop" />
-					<div class="property-field">
-						<span id="icon-label">Icon</span>
-						<button
-							type="button"
-							class="texture-picker"
-							aria-labelledby="icon-label selected-texture"
-						>
-							<img src="/textures/amethyst_shard.png" alt="" width="24" height="24" />
-							<span id="selected-texture">Amethyst Shard</span>
-							<ChevronDown size={15} class="muted" />
-						</button>
-						<span class="texture-path truncate" title="textures/items/amethyst_shard.png"
-							>textures/items/amethyst_shard.png</span
-						>
-					</div>
+					<TexturePicker {textures} selectedPath="textures/items/amethyst_shard.png" />
 					<div class="property-field">
 						<span id="on-click-label">On click</span>
 						<button type="button" class="texture-picker" aria-labelledby="on-click-label">
@@ -323,14 +310,6 @@
 	}
 	.texture-picker span {
 		flex: 1;
-	}
-	.texture-picker img {
-		image-rendering: pixelated;
-	}
-	.texture-path {
-		color: var(--color-surface-400);
-		font-size: 10px;
-		line-height: 1.6;
 	}
 	.inspector :global(.muted) {
 		color: var(--color-surface-400);
