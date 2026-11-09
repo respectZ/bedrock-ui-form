@@ -1,4 +1,4 @@
-import type { ModalFormData } from '#lib/model.ts';
+import type { MessageFormData, ModalFormData } from '#lib/model.ts';
 
 // Shared by the preview and inspector so the mockup displays the same values in both.
 export const modalForm = {
@@ -31,3 +31,11 @@ export const modalForm = {
 		}
 	]
 } satisfies ModalFormData;
+
+export const messageForm = {
+	type: 'message',
+	title: 'Return to spawn?',
+	body: 'You will leave your current location and return to the world spawn. Continue?',
+	btn1: 'Return to spawn',
+	btn2: 'Cancel'
+} satisfies MessageFormData;

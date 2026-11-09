@@ -2,6 +2,7 @@
 	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
+	import type { Form as FormData } from '#lib/model.ts';
 	import {
 		Layers,
 		Images,
@@ -14,7 +15,7 @@
 		ChevronDown
 	} from '@lucide/svelte';
 
-	let activeForm = $state<'action' | 'modal'>('modal');
+	let activeForm = $state<FormData['type']>('message');
 </script>
 
 <svelte:head>
@@ -85,7 +86,14 @@
 						<Settings2 size={19} />
 						<span>ModalForm 2</span>
 					</button>
-					<button type="button" class="page-row hover:preset-tonal">
+					<button
+						type="button"
+						class={activeForm === 'message'
+							? 'page-row preset-filled-brand'
+							: 'page-row hover:preset-tonal'}
+						aria-current={activeForm === 'message' ? 'page' : undefined}
+						onclick={() => (activeForm = 'message')}
+					>
 						<Info size={19} />
 						<span>MessageForm 3</span>
 					</button>

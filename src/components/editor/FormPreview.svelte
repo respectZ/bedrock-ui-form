@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { Eye } from '@lucide/svelte';
 	import Bedrock from '../bedrock';
-	import { modalForm } from './mockup';
+	import type { Form } from '#lib/model.ts';
+	import { messageForm, modalForm } from './mockup';
 
-	let { formType }: { formType: 'action' | 'modal' } = $props();
+	let { formType }: { formType: Form['type'] } = $props();
+
+	const pageLabels = {
+		action: 'ActionForm 1',
+		modal: 'ModalForm 2',
+		message: 'MessageForm 3'
+	};
 </script>
 
 <section
@@ -13,12 +20,19 @@
 	<div class="preview-toolbar">
 		<Eye size={17} />
 		<h2 id="preview-heading">Preview</h2>
-		<span class="preview-page">{formType === 'modal' ? 'ModalForm 2' : 'ActionForm 1'}</span>
+		<span class="preview-page">{pageLabels[formType]}</span>
 		<span class="preview-scale">100%</span>
 	</div>
 	<div class="preview-canvas grid-bg">
 		<div class="preview-form">
-			{#if formType === 'modal'}
+			{#if formType === 'message'}
+				<Bedrock.MessageForm
+					title={messageForm.title}
+					body={messageForm.body}
+					button1={messageForm.btn1}
+					button2={messageForm.btn2}
+				/>
+			{:else if formType === 'modal'}
 				<Bedrock.LongForm title={modalForm.title}>
 					{#each modalForm.elements as element (element.type)}
 						{#if element.type === 'input'}
