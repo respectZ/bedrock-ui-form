@@ -11,19 +11,30 @@
 	type Props = {
 		textures: readonly TextureOption[];
 		selectedPath?: string;
+		onImportTexture: (trigger: HTMLElement) => void;
 	};
 
-	let { textures, selectedPath }: Props = $props();
+	let { textures, selectedPath, onImportTexture }: Props = $props();
 	const id = $props.id();
 	let draftPath = $state<string>();
 	let choicesElement: HTMLDivElement;
 	let selectedTexture = $derived(textures.find((texture) => texture.path === selectedPath));
+	let open = $state(false);
+	let fieldElement: HTMLDivElement;
+
+	function openImportDialog() {
+		const trigger = fieldElement.querySelector<HTMLButtonElement>('.icon-picker-trigger')!;
+		open = false;
+		onImportTexture(trigger);
+	}
 </script>
 
-<div class="texture-field">
+<div class="texture-field" bind:this={fieldElement}>
 	<span id={`${id}-label`} class="field-label">Icon</span>
 	<Popover
-		onOpenChange={({ open }) => {
+		{open}
+		onOpenChange={(details) => {
+			open = details.open;
 			if (open) draftPath = selectedTexture?.path;
 		}}
 		initialFocusEl={() =>
@@ -87,7 +98,11 @@
 							{/if}
 						</div>
 						<div class="picker-footer">
-							<button type="button" class="import-button hover:preset-tonal">
+							<button
+								type="button"
+								class="import-button hover:preset-tonal"
+								onclick={openImportDialog}
+							>
 								<Upload size={16} />
 								Import texture
 							</button>

@@ -20,10 +20,12 @@
 
 	let {
 		formType,
-		textures = sampleTextures
+		textures = sampleTextures,
+		onImportTexture
 	}: {
 		formType: Form['type'] | null;
 		textures?: typeof sampleTextures;
+		onImportTexture: (trigger: HTMLElement) => void;
 	} = $props();
 	let selectedIndex = $state(0);
 	let selectedElement = $derived(modalForm.elements[selectedIndex]);
@@ -195,7 +197,11 @@
 					</div>
 					<div class="property-fields">
 						<PropertyField label="Text" value="Crystal shop" />
-						<TexturePicker {textures} selectedPath="textures/items/amethyst_shard.png" />
+						<TexturePicker
+							{textures}
+							selectedPath="textures/items/amethyst_shard.png"
+							{onImportTexture}
+						/>
 						<div class="property-field">
 							<span id="on-click-label">On click</span>
 							<button type="button" class="texture-picker" aria-labelledby="on-click-label">

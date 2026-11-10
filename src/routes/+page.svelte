@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
+	import { tick } from 'svelte';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
 	import EmptyState from '../components/editor/EmptyState.svelte';
+	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { textures } from '../components/editor/mockup';
 	import {
@@ -27,6 +29,8 @@
 	);
 	let selectedType = $state<FormData['type']>();
 	let selectedScene = $state<string | null>();
+	let importDialogOpen = $state(false);
+	let importReturnFocus = $state<HTMLElement | null>(null);
 	let activeForm = $derived.by(() => {
 		if (!hasPages) return null;
 		if (selectedType && selectedScene === scene) return selectedType;
@@ -36,6 +40,12 @@
 	function selectForm(type: FormData['type']) {
 		selectedType = type;
 		selectedScene = scene;
+	}
+
+	async function openTextureImport(trigger: HTMLElement) {
+		importReturnFocus = trigger;
+		await tick();
+		importDialogOpen = true;
 	}
 </script>
 
@@ -133,6 +143,7 @@
 						class="icon-button btn preset-filled-brand"
 						aria-label="Add texture"
 						title="Add texture"
+						onclick={(event) => openTextureImport(event.currentTarget)}
 					>
 						<Plus size={17} />
 					</button>
@@ -172,8 +183,13 @@
 		</aside>
 
 		<FormPreview formType={activeForm} hasTextures={availableTextures.length > 0} />
-		<FormInspector formType={activeForm} textures={availableTextures} />
+		<FormInspector
+			formType={activeForm}
+			textures={availableTextures}
+			onImportTexture={openTextureImport}
+		/>
 	</main>
+	<ImportTextureDialog bind:open={importDialogOpen} returnFocusTo={importReturnFocus} />
 </div>
 
 <style>
