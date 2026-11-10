@@ -1,6 +1,5 @@
 <script lang="ts">
-	let { buttonLabel }: { buttonLabel: string } = $props();
-	let notes = $state('');
+	let { buttonLabel, value = $bindable('') }: { buttonLabel: string; value?: string } = $props();
 </script>
 
 <label class="button-notes">
@@ -8,7 +7,7 @@
 	<textarea
 		class="textarea"
 		aria-label={`${buttonLabel} notes`}
-		bind:value={notes}
+		bind:value
 		rows="4"
 		placeholder="Add notes…"></textarea>
 </label>

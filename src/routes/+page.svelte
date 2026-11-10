@@ -183,11 +183,13 @@
 		</aside>
 
 		<FormPreview formType={activeForm} hasTextures={availableTextures.length > 0} />
-		<FormInspector
-			formType={activeForm}
-			textures={availableTextures}
-			onImportTexture={openTextureImport}
-		/>
+		{#key activeForm}
+			<FormInspector
+				formType={activeForm}
+				textures={availableTextures}
+				onImportTexture={openTextureImport}
+			/>
+		{/key}
 	</main>
 	<ImportTextureDialog bind:open={importDialogOpen} returnFocusTo={importReturnFocus} />
 </div>

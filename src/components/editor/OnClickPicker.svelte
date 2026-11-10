@@ -5,9 +5,16 @@
 	type Props = {
 		buttonLabel: string;
 		pages: readonly { value: string; label: string }[];
+		action?: Action;
+		targetPage?: string;
 	};
 
-	let { buttonLabel, pages }: Props = $props();
+	let {
+		buttonLabel,
+		pages,
+		action = $bindable('Back'),
+		targetPage = $bindable('')
+	}: Props = $props();
 	const id = $props.id();
 	const actions = [
 		{ label: 'No action', icon: Minus },
@@ -16,8 +23,6 @@
 	] as const;
 
 	type Action = (typeof actions)[number]['label'];
-	let action = $state<Action>('Back');
-	let targetPage = $state('');
 </script>
 
 <div class="on-click-picker">

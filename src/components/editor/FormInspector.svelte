@@ -2,7 +2,6 @@
 	import {
 		Settings2,
 		Layers,
-		GripVertical,
 		Heading,
 		MousePointer2,
 		TextCursorInput,
@@ -10,6 +9,8 @@
 		ToggleLeft,
 		SlidersHorizontal
 	} from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import ElementRow from './ElementRow.svelte';
 	import PropertyField from './PropertyField.svelte';
 	import AddElementMenu from './AddElementMenu.svelte';
 	import TexturePicker from './TexturePicker.svelte';
@@ -28,20 +29,107 @@
 		textures?: typeof sampleTextures;
 		onImportTexture: (trigger: HTMLElement) => void;
 	} = $props();
+	let nextElementId = 0;
+	let inspectorElement: HTMLElement;
+	let elementList = $state<HTMLDivElement>();
+	let modalElements = $state(
+		modalForm.elements.map((element) => ({
+			...structuredClone(element),
+			id: nextElementId++,
+			name: element.label
+		}))
+	);
 	let selectedIndex = $state(0);
-	let selectedElement = $derived(modalForm.elements[selectedIndex]);
+	let selectedElement = $derived(modalElements[selectedIndex]);
 
-	const actionElements = [
-		{ type: 'header', label: 'Destinations' },
+	type ActionElement = {
+		id: number;
+		name: string;
+		label: string;
+	} & (
+		| { type: 'header' }
+		| {
+				type: 'button';
+				icon?: string;
+				action: 'No action' | 'Back' | 'Open page';
+				targetPage: string;
+				notes: string;
+		  }
+	);
+	let actionElements = $state<ActionElement[]>([
+		{ id: nextElementId++, name: 'Destinations', type: 'header', label: 'Destinations' },
 		{
+			id: nextElementId++,
+			name: 'Crystal shop',
 			type: 'button',
 			label: 'Crystal shop',
-			icon: 'textures/items/amethyst_shard.png'
+			icon: 'textures/items/amethyst_shard.png',
+			action: 'Back',
+			targetPage: '',
+			notes: ''
 		},
-		{ type: 'button', label: 'Back to spawn', icon: undefined }
-	] as const;
+		{
+			id: nextElementId++,
+			name: 'Back to spawn',
+			type: 'button',
+			label: 'Back to spawn',
+			action: 'Back',
+			targetPage: '',
+			notes: ''
+		}
+	]);
 	let selectedActionIndex = $state(1);
 	let selectedActionElement = $derived(actionElements[selectedActionIndex]);
+
+	function copyName(name: string, elements: readonly { name: string }[]) {
+		const base = `${name} copy`;
+		let candidate = base;
+		let suffix = 2;
+		while (elements.some((element) => element.name === candidate)) {
+			candidate = `${base} ${suffix++}`;
+		}
+		return candidate;
+	}
+
+	async function focusSelection() {
+		await tick();
+		const target =
+			elementList?.querySelector<HTMLButtonElement>('.element-row[aria-pressed="true"]') ??
+			inspectorElement.querySelector<HTMLButtonElement>('[aria-label="Add element"]');
+		target?.focus();
+	}
+
+	async function duplicateElement(index: number) {
+		if (formType === 'modal') {
+			const copy = $state.snapshot(modalElements[index]);
+			copy.id = nextElementId++;
+			copy.name = copyName(copy.name, modalElements);
+			modalElements.splice(index + 1, 0, copy);
+			selectedIndex = index + 1;
+		} else if (formType === 'action') {
+			const copy = $state.snapshot(actionElements[index]);
+			copy.id = nextElementId++;
+			copy.name = copyName(copy.name, actionElements);
+			actionElements.splice(index + 1, 0, copy);
+			selectedActionIndex = index + 1;
+		}
+		await focusSelection();
+	}
+
+	async function deleteElement(index: number) {
+		if (formType === 'modal') {
+			modalElements.splice(index, 1);
+			if (index < selectedIndex) selectedIndex -= 1;
+			else if (index === selectedIndex) selectedIndex = Math.min(index, modalElements.length - 1);
+		} else if (formType === 'action') {
+			actionElements.splice(index, 1);
+			if (index < selectedActionIndex) selectedActionIndex -= 1;
+			else if (index === selectedActionIndex) {
+				selectedActionIndex = Math.min(index, actionElements.length - 1);
+			}
+		}
+		await focusSelection();
+	}
 
 	const elementIcons = {
 		input: TextCursorInput,
@@ -68,7 +156,11 @@
 	};
 </script>
 
-<aside class="inspector card preset-filled-surface-100-900" aria-label="Form inspector">
+<aside
+	class="inspector card preset-filled-surface-100-900"
+	aria-label="Form inspector"
+	bind:this={inspectorElement}
+>
 	{#if formType}
 		<section class="inspector-section" aria-labelledby="form-heading">
 			<div class="section-heading">
@@ -110,115 +202,120 @@
 					<Layers size={18} />
 					<h2 id="elements-heading">Elements</h2>
 					<span class="count">
-						{formType === 'modal' ? modalForm.elements.length : actionElements.length}
+						{formType === 'modal' ? modalElements.length : actionElements.length}
 					</span>
 					<AddElementMenu {formType} />
 				</div>
-				<div class="element-list">
+				<div class="element-list" bind:this={elementList}>
 					{#if formType === 'modal'}
-						{#each modalForm.elements as element, index (element.type)}
-							{@const ElementIcon = elementIcons[element.type]}
-							<button
-								type="button"
-								class={index === selectedIndex
-									? 'element-row preset-filled-brand'
-									: 'element-row hover:preset-tonal'}
-								aria-pressed={index === selectedIndex}
-								onclick={() => (selectedIndex = index)}
-							>
-								<GripVertical size={14} class="opacity-60" />
-								<ElementIcon size={16} />
-								<span class="element-name">{element.label}</span>
-								<span class="element-type">{element.type}</span>
-							</button>
+						{#each modalElements as element, index (element.id)}
+							<ElementRow
+								name={element.name}
+								type={element.type}
+								icon={elementIcons[element.type]}
+								selected={index === selectedIndex}
+								onselect={() => (selectedIndex = index)}
+								onduplicate={() => duplicateElement(index)}
+								ondelete={() => deleteElement(index)}
+							/>
 						{/each}
 					{:else}
-						{#each actionElements as element, index (element.label)}
-							{@const ElementIcon = element.type === 'header' ? Heading : MousePointer2}
-							<button
-								type="button"
-								class={index === selectedActionIndex
-									? 'element-row preset-filled-brand'
-									: 'element-row hover:preset-tonal'}
-								aria-pressed={index === selectedActionIndex}
-								onclick={() => (selectedActionIndex = index)}
-							>
-								<GripVertical
-									size={14}
-									class={index === selectedActionIndex ? 'opacity-60' : 'muted'}
-								/>
-								<ElementIcon size={16} />
-								<span class="element-name">{element.label}</span>
-								<span class="element-type">{element.type}</span>
-							</button>
+						{#each actionElements as element, index (element.id)}
+							<ElementRow
+								name={element.name}
+								type={element.type}
+								icon={element.type === 'header' ? Heading : MousePointer2}
+								selected={index === selectedActionIndex}
+								onselect={() => (selectedActionIndex = index)}
+								onduplicate={() => duplicateElement(index)}
+								ondelete={() => deleteElement(index)}
+							/>
 						{/each}
+					{/if}
+					{#if (formType === 'modal' ? modalElements.length : actionElements.length) === 0}
+						<EmptyState title="No elements yet">
+							{#snippet icon()}<Layers size={24} />{/snippet}
+						</EmptyState>
 					{/if}
 				</div>
 			</section>
 
-			<section class="inspector-section" aria-labelledby="element-heading">
-				{#if formType === 'modal'}
-					{@const SelectedIcon = elementIcons[selectedElement.type]}
-					<div class="section-heading">
-						<SelectedIcon size={18} />
-						<h2 id="element-heading">{propertyTitles[selectedElement.type]}</h2>
-					</div>
-					<div class="property-fields">
-						<PropertyField label="Label" value={selectedElement.label} />
-						{#if selectedElement.type === 'input'}
-							<PropertyField label="Placeholder" value={selectedElement.placeholderText} />
-							<PropertyField label="Default value" value={selectedElement.options.defaultValue} />
-						{:else if selectedElement.type === 'dropdown'}
-							<PropertyField
-								label="Options"
-								value={selectedElement.items.join('\n')}
-								multiline
-								rows={3}
-							/>
-							<PropertyField
-								label="Default option"
-								value={selectedElement.items[selectedElement.options.defaultValueIndex]}
-							/>
-						{:else if selectedElement.type === 'toggle'}
-							<PropertyField
-								label="Default value"
-								value={selectedElement.options.defaultValue ? 'On' : 'Off'}
-							/>
-						{:else if selectedElement.type === 'slider'}
-							<div class="property-pair">
-								<PropertyField label="Minimum" value={selectedElement.minimumValue} />
-								<PropertyField label="Maximum" value={selectedElement.maximumValue} />
-							</div>
-							<div class="property-pair">
-								<PropertyField label="Default value" value={selectedElement.options.defaultValue} />
-								<PropertyField label="Step" value={selectedElement.options.valueStep} />
-							</div>
-						{/if}
-						<PropertyField label="Tooltip" value={selectedElement.options.tooltip} multiline />
-					</div>
-				{:else}
-					{@const SelectedIcon = selectedActionElement.type === 'header' ? Heading : MousePointer2}
-					<div class="section-heading">
-						<SelectedIcon size={18} />
-						<h2 id="element-heading">
-							{selectedActionElement.type === 'header' ? 'Header Properties' : 'Button Properties'}
-						</h2>
-					</div>
-					<!-- Keep each panel mounted so switching elements preserves its local drafts. -->
-					{#each actionElements as element, index (element.label)}
-						<div hidden={index !== selectedActionIndex}>
-							<div class="property-fields">
-								<PropertyField label="Text" value={element.label} />
-								{#if element.type === 'button'}
-									<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
-									<OnClickPicker buttonLabel={element.label} pages={pageOptions} />
-									<ButtonNotes buttonLabel={element.label} />
-								{/if}
-							</div>
+			{#if formType === 'modal' ? selectedElement : selectedActionElement}
+				<section class="inspector-section" aria-labelledby="element-heading">
+					{#if formType === 'modal'}
+						{@const SelectedIcon = elementIcons[selectedElement.type]}
+						<div class="section-heading">
+							<SelectedIcon size={18} />
+							<h2 id="element-heading">{propertyTitles[selectedElement.type]}</h2>
 						</div>
-					{/each}
-				{/if}
-			</section>
+						<div class="property-fields">
+							<PropertyField label="Label" value={selectedElement.label} />
+							{#if selectedElement.type === 'input'}
+								<PropertyField label="Placeholder" value={selectedElement.placeholderText} />
+								<PropertyField label="Default value" value={selectedElement.options.defaultValue} />
+							{:else if selectedElement.type === 'dropdown'}
+								<PropertyField
+									label="Options"
+									value={selectedElement.items.join('\n')}
+									multiline
+									rows={3}
+								/>
+								<PropertyField
+									label="Default option"
+									value={selectedElement.items[selectedElement.options.defaultValueIndex]}
+								/>
+							{:else if selectedElement.type === 'toggle'}
+								<PropertyField
+									label="Default value"
+									value={selectedElement.options.defaultValue ? 'On' : 'Off'}
+								/>
+							{:else if selectedElement.type === 'slider'}
+								<div class="property-pair">
+									<PropertyField label="Minimum" value={selectedElement.minimumValue} />
+									<PropertyField label="Maximum" value={selectedElement.maximumValue} />
+								</div>
+								<div class="property-pair">
+									<PropertyField
+										label="Default value"
+										value={selectedElement.options.defaultValue}
+									/>
+									<PropertyField label="Step" value={selectedElement.options.valueStep} />
+								</div>
+							{/if}
+							<PropertyField label="Tooltip" value={selectedElement.options.tooltip} multiline />
+						</div>
+					{:else}
+						{@const SelectedIcon =
+							selectedActionElement.type === 'header' ? Heading : MousePointer2}
+						<div class="section-heading">
+							<SelectedIcon size={18} />
+							<h2 id="element-heading">
+								{selectedActionElement.type === 'header'
+									? 'Header Properties'
+									: 'Button Properties'}
+							</h2>
+						</div>
+						<!-- Keep each panel mounted so switching elements preserves its local drafts. -->
+						{#each actionElements as element, index (element.id)}
+							<div hidden={index !== selectedActionIndex}>
+								<div class="property-fields">
+									<PropertyField label="Text" value={element.label} />
+									{#if element.type === 'button'}
+										<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
+										<OnClickPicker
+											buttonLabel={element.name}
+											pages={pageOptions}
+											bind:action={element.action}
+											bind:targetPage={element.targetPage}
+										/>
+										<ButtonNotes buttonLabel={element.name} bind:value={element.notes} />
+									{/if}
+								</div>
+							</div>
+						{/each}
+					{/if}
+				</section>
+			{/if}
 		{/if}
 	{:else}
 		<div class="inspector-empty">
@@ -298,51 +395,12 @@
 		flex-direction: column;
 		gap: 5px;
 	}
-	.element-row {
-		display: flex;
-		min-width: 0;
-		min-height: 39px;
-		align-items: center;
-		gap: 7px;
-		border-radius: 5px;
-		padding: 8px;
-		text-align: left;
-	}
-	.element-name {
-		min-width: 0;
-		flex: 1;
-		overflow: hidden;
-		font-size: 12px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.element-type {
-		border: 1px solid currentColor;
-		border-radius: 4px;
-		padding: 1px 4px;
-		font-size: 9px;
-		opacity: 0.75;
-	}
-	.inspector :global(.muted) {
-		color: var(--color-surface-400);
-	}
-	button {
-		cursor: pointer;
-	}
-	button:focus-visible {
-		outline: 2px solid var(--color-primary-400);
-		outline-offset: 2px;
-	}
 	@media (max-width: 1399px) {
 		.inspector {
 			width: 272px;
 		}
 		.inspector-section {
 			padding: 14px;
-		}
-		.element-row {
-			gap: 5px;
-			padding-inline: 6px;
 		}
 	}
 </style>
