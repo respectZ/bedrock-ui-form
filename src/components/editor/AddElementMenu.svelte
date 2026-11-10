@@ -11,27 +11,42 @@
 		Heading,
 		Minus
 	} from '@lucide/svelte';
+	import { elementLabels, type ElementType } from './element-drafts';
 
-	let { formType }: { formType: 'action' | 'modal' } = $props();
+	let {
+		formType,
+		onadd
+	}: {
+		formType: 'action' | 'modal';
+		onadd: (type: ElementType) => void;
+	} = $props();
 
-	const actionElements = [{ value: 'button', label: 'Button', icon: MousePointer2 }];
+	const actionElements = [{ value: 'button', icon: MousePointer2 }] as const;
 	const modalElements = [
-		{ value: 'input', label: 'Text Input', icon: TextCursorInput },
-		{ value: 'dropdown', label: 'Dropdown', icon: List },
-		{ value: 'toggle', label: 'Toggle', icon: ToggleLeft },
-		{ value: 'slider', label: 'Slider', icon: SlidersHorizontal }
-	];
+		{ value: 'input', icon: TextCursorInput },
+		{ value: 'dropdown', icon: List },
+		{ value: 'toggle', icon: ToggleLeft },
+		{ value: 'slider', icon: SlidersHorizontal }
+	] as const;
 	const sharedElements = [
-		{ value: 'label', label: 'Label', icon: Type },
-		{ value: 'header', label: 'Header', icon: Heading },
-		{ value: 'divider', label: 'Divider', icon: Minus }
-	];
+		{ value: 'label', icon: Type },
+		{ value: 'header', icon: Heading },
+		{ value: 'divider', icon: Minus }
+	] as const;
 
 	let formElements = $derived(formType === 'action' ? actionElements : modalElements);
 </script>
 
 <div class="add-element-control">
-	<Menu positioning={{ placement: 'bottom-end', gutter: 10, strategy: 'fixed' }}>
+	<Menu
+		positioning={{ placement: 'bottom-end', gutter: 10, strategy: 'fixed' }}
+		onSelect={({ value }) => {
+			const element =
+				formElements.find((element) => element.value === value) ??
+				sharedElements.find((element) => element.value === value);
+			if (element) onadd(element.value);
+		}}
+	>
 		<Menu.Trigger class="btn preset-filled-brand" aria-label="Add element" title="Add element">
 			<Plus size={17} />
 		</Menu.Trigger>
@@ -42,14 +57,14 @@
 					{#each formElements as element (element.value)}
 						<Menu.Item value={element.value}>
 							<element.icon size={17} />
-							<span>{element.label}</span>
+							<span>{elementLabels[element.value]}</span>
 						</Menu.Item>
 					{/each}
 					<Menu.Separator />
 					{#each sharedElements as element (element.value)}
 						<Menu.Item value={element.value}>
 							<element.icon size={17} />
-							<span>{element.label}</span>
+							<span>{elementLabels[element.value]}</span>
 						</Menu.Item>
 					{/each}
 				</Menu.Content>
