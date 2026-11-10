@@ -52,3 +52,9 @@ export const textures = [
 		src: '/textures/amethyst_shard.png'
 	}
 ];
+
+export const pageOptions = [
+	{ value: 'action', label: 'ActionForm 1' },
+	{ value: 'modal', label: 'ModalForm 2' },
+	{ value: 'message', label: 'MessageForm 3' }
+];

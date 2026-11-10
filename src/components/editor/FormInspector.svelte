@@ -5,7 +5,6 @@
 		GripVertical,
 		Heading,
 		MousePointer2,
-		ChevronDown,
 		TextCursorInput,
 		List,
 		ToggleLeft,
@@ -15,8 +14,10 @@
 	import AddElementMenu from './AddElementMenu.svelte';
 	import TexturePicker from './TexturePicker.svelte';
 	import EmptyState from './EmptyState.svelte';
+	import OnClickPicker from './OnClickPicker.svelte';
+	import ButtonNotes from './ButtonNotes.svelte';
 	import type { Form } from '#lib/model.ts';
-	import { messageForm, modalForm, textures as sampleTextures } from './mockup';
+	import { messageForm, modalForm, pageOptions, textures as sampleTextures } from './mockup';
 
 	let {
 		formType,
@@ -84,21 +85,11 @@
 				</div>
 				<div class="property-fields">
 					<PropertyField label="Button 1 text" value={messageForm.btn1} />
-					<div class="property-field">
-						<span id="button-1-on-click-label"><span class="sr-only">Button 1 </span>On click</span>
-						<button type="button" class="texture-picker" aria-labelledby="button-1-on-click-label">
-							<span>Back</span>
-							<ChevronDown size={15} class="muted" />
-						</button>
-					</div>
+					<OnClickPicker buttonLabel="Button 1" pages={pageOptions} />
+					<ButtonNotes buttonLabel="Button 1" />
 					<PropertyField label="Button 2 text" value={messageForm.btn2} />
-					<div class="property-field">
-						<span id="button-2-on-click-label"><span class="sr-only">Button 2 </span>On click</span>
-						<button type="button" class="texture-picker" aria-labelledby="button-2-on-click-label">
-							<span>Back</span>
-							<ChevronDown size={15} class="muted" />
-						</button>
-					</div>
+					<OnClickPicker buttonLabel="Button 2" pages={pageOptions} />
+					<ButtonNotes buttonLabel="Button 2" />
 				</div>
 			</section>
 		{:else}
@@ -202,13 +193,8 @@
 							selectedPath="textures/items/amethyst_shard.png"
 							{onImportTexture}
 						/>
-						<div class="property-field">
-							<span id="on-click-label">On click</span>
-							<button type="button" class="texture-picker" aria-labelledby="on-click-label">
-								<span id="selected-on-click">Back</span>
-								<ChevronDown size={15} class="muted" />
-							</button>
-						</div>
+						<OnClickPicker buttonLabel="Crystal shop" pages={pageOptions} />
+						<ButtonNotes buttonLabel="Crystal shop" />
 					</div>
 				{/if}
 			</section>
@@ -267,8 +253,7 @@
 		margin-bottom: 16px;
 		font-size: 12px;
 	}
-	.form-type > span,
-	.property-field > span:first-child {
+	.form-type > span {
 		color: var(--color-surface-300);
 	}
 	.form-type code {
@@ -281,13 +266,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-	}
-	.property-field {
-		display: flex;
-		min-width: 0;
-		flex-direction: column;
-		gap: 7px;
-		font-size: 12px;
 	}
 	.property-pair {
 		display: grid;
@@ -323,19 +301,6 @@
 		padding: 1px 4px;
 		font-size: 9px;
 		opacity: 0.75;
-	}
-	.texture-picker {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		border: 1px solid var(--color-surface-700);
-		border-radius: 5px;
-		padding: 9px 10px;
-		background: var(--color-surface-950);
-		text-align: left;
-	}
-	.texture-picker span {
-		flex: 1;
 	}
 	.inspector :global(.muted) {
 		color: var(--color-surface-400);
