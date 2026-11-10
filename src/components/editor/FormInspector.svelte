@@ -336,10 +336,30 @@
 									/>
 									<ButtonNotes buttonLabel={element.name} bind:value={element.notes} />
 								{:else if element.type === 'input'}
-									<PropertyField label="Placeholder" value={element.placeholderText} />
+									<PropertyField
+										label="Placeholder"
+										value={element.placeholderText}
+										readonly={false}
+										onvaluechange={(value) => (element.placeholderText = value)}
+									/>
 									<PropertyField
 										label="Default value"
 										value={element.options?.defaultValue ?? ''}
+										readonly={false}
+										onvaluechange={(value) => {
+											element.options ??= {};
+											element.options.defaultValue = value;
+										}}
+									/>
+									<PropertyField
+										label="Tooltip"
+										value={element.options?.tooltip ?? ''}
+										multiline
+										readonly={false}
+										onvaluechange={(value) => {
+											element.options ??= {};
+											element.options.tooltip = value;
+										}}
 									/>
 								{:else if element.type === 'dropdown'}
 									<PropertyField
@@ -370,7 +390,7 @@
 										<PropertyField label="Step" value={element.options?.valueStep ?? 1} />
 									</div>
 								{/if}
-								{#if element.type === 'input' || element.type === 'dropdown' || element.type === 'toggle' || element.type === 'slider'}
+								{#if element.type === 'dropdown' || element.type === 'toggle' || element.type === 'slider'}
 									<PropertyField label="Tooltip" value={element.options?.tooltip ?? ''} multiline />
 								{/if}
 							</div>
