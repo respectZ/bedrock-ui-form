@@ -4,17 +4,36 @@
 		value: string | number;
 		multiline?: boolean;
 		rows?: number;
+		readonly?: boolean;
+		onvaluechange?: (value: string) => void;
 	};
 
-	let { label, value, multiline = false, rows = 2 }: Props = $props();
+	let {
+		label,
+		value,
+		multiline = false,
+		rows = 2,
+		readonly = true,
+		onvaluechange
+	}: Props = $props();
 </script>
 
 <label class="property-field">
 	<span>{label}</span>
 	{#if multiline}
-		<textarea class="textarea" {rows} {value} readonly></textarea>
+		<textarea
+			class="textarea"
+			{rows}
+			{value}
+			{readonly}
+			oninput={(event) => onvaluechange?.(event.currentTarget.value)}></textarea>
 	{:else}
-		<input class="input" {value} readonly />
+		<input
+			class="input"
+			{value}
+			{readonly}
+			oninput={(event) => onvaluechange?.(event.currentTarget.value)}
+		/>
 	{/if}
 </label>
 

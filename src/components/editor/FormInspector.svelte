@@ -41,6 +41,11 @@
 	} = $props();
 	let nextElementId = 0;
 	let inspectorElement: HTMLElement;
+	let formDrafts = $state({
+		action: { title: 'Server menu', body: 'Choose a destination.' },
+		modal: { title: modalForm.title },
+		message: { title: messageForm.title, body: messageForm.body }
+	});
 	let modalElements = $state<ModalElementDraft[]>(
 		modalForm.elements.map((element) => ({
 			...structuredClone(element),
@@ -198,11 +203,6 @@
 		modal: 'ModalForm',
 		message: 'MessageForm'
 	};
-	const formTitles = {
-		action: 'Server menu',
-		modal: modalForm.title,
-		message: messageForm.title
-	};
 </script>
 
 <aside
@@ -211,6 +211,7 @@
 	bind:this={inspectorElement}
 >
 	{#if formType}
+		{@const formDraft = formDrafts[formType]}
 		<section class="inspector-section" aria-labelledby="form-heading">
 			<div class="section-heading">
 				<Settings2 size={18} />
@@ -220,11 +221,29 @@
 				<span>Type</span><code>{formNames[formType]}</code>
 			</div>
 			<div class="property-fields">
-				<PropertyField label="Title" value={formTitles[formType]} />
+				<PropertyField
+					label="Title"
+					value={formDraft.title}
+					readonly={false}
+					onvaluechange={(value) => (formDraft.title = value)}
+				/>
 				{#if formType === 'action'}
-					<PropertyField label="Body" value="Choose a destination." multiline />
+					<PropertyField
+						label="Body"
+						value={formDrafts.action.body}
+						multiline
+						readonly={false}
+						onvaluechange={(value) => (formDrafts.action.body = value)}
+					/>
 				{:else if formType === 'message'}
-					<PropertyField label="Body" value={messageForm.body} multiline rows={4} />
+					<PropertyField
+						label="Body"
+						value={formDrafts.message.body}
+						multiline
+						rows={4}
+						readonly={false}
+						onvaluechange={(value) => (formDrafts.message.body = value)}
+					/>
 				{/if}
 			</div>
 		</section>
@@ -286,6 +305,11 @@
 										? 'Text'
 										: 'Label'}
 									value={element.label}
+									readonly={false}
+									onvaluechange={(value) => {
+										element.label = value;
+										element.name = value.trim() ? value : elementLabels[element.type];
+									}}
 								/>
 								{#if element.type === 'button'}
 									<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
