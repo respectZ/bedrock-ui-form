@@ -44,7 +44,12 @@
 	let formDrafts = $state({
 		action: { title: 'Server menu', body: 'Choose a destination.' },
 		modal: { title: modalForm.title },
-		message: { title: messageForm.title, body: messageForm.body }
+		message: {
+			title: messageForm.title,
+			body: messageForm.body,
+			btn1: messageForm.btn1,
+			btn2: messageForm.btn2
+		}
 	});
 	let modalElements = $state<ModalElementDraft[]>(
 		modalForm.elements.map((element) => ({
@@ -256,10 +261,20 @@
 					<span class="count">2</span>
 				</div>
 				<div class="property-fields">
-					<PropertyField label="Button 1 text" value={messageForm.btn1} />
+					<PropertyField
+						label="Button 1 text"
+						value={formDrafts.message.btn1}
+						readonly={false}
+						onvaluechange={(value) => (formDrafts.message.btn1 = value)}
+					/>
 					<OnClickPicker buttonLabel="Button 1" pages={pageOptions} />
 					<ButtonNotes buttonLabel="Button 1" />
-					<PropertyField label="Button 2 text" value={messageForm.btn2} />
+					<PropertyField
+						label="Button 2 text"
+						value={formDrafts.message.btn2}
+						readonly={false}
+						onvaluechange={(value) => (formDrafts.message.btn2 = value)}
+					/>
 					<OnClickPicker buttonLabel="Button 2" pages={pageOptions} />
 					<ButtonNotes buttonLabel="Button 2" />
 				</div>
