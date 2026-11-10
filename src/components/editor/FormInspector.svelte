@@ -12,7 +12,7 @@
 		Minus
 	} from '@lucide/svelte';
 	import { tick } from 'svelte';
-	import ElementRow from './ElementRow.svelte';
+	import ElementList from './ElementList.svelte';
 	import PropertyField from './PropertyField.svelte';
 	import AddElementMenu from './AddElementMenu.svelte';
 	import TexturePicker from './TexturePicker.svelte';
@@ -41,7 +41,6 @@
 	} = $props();
 	let nextElementId = 0;
 	let inspectorElement: HTMLElement;
-	let elementList = $state<HTMLDivElement>();
 	let modalElements = $state<ModalElementDraft[]>(
 		modalForm.elements.map((element) => ({
 			...structuredClone(element),
@@ -90,7 +89,7 @@
 	async function focusSelection() {
 		await tick();
 		const target =
-			elementList?.querySelector<HTMLButtonElement>('.element-row[aria-pressed="true"]') ??
+			inspectorElement.querySelector<HTMLButtonElement>('.element-row[aria-pressed="true"]') ??
 			inspectorElement.querySelector<HTMLButtonElement>('[aria-label="Add element"]');
 		target?.focus();
 	}
@@ -146,6 +145,31 @@
 			}
 		}
 		await focusSelection();
+	}
+
+	function selectElement(index: number) {
+		if (formType === 'modal') selectedIndex = index;
+		else selectedActionIndex = index;
+	}
+
+	function moveInList<T extends { id: number }>(
+		elements: T[],
+		from: number,
+		to: number,
+		selection: number
+	) {
+		const selectedId = elements[selection]?.id;
+		const [moved] = elements.splice(from, 1);
+		elements.splice(to, 0, moved);
+		return elements.findIndex((element) => element.id === selectedId);
+	}
+
+	function reorderElements(from: number, to: number) {
+		if (formType === 'modal') {
+			selectedIndex = moveInList(modalElements, from, to, selectedIndex);
+		} else if (formType === 'action') {
+			selectedActionIndex = moveInList(actionElements, from, to, selectedActionIndex);
+		}
 	}
 
 	const elementIcons = {
@@ -231,38 +255,15 @@
 					</span>
 					<AddElementMenu {formType} onadd={addElement} />
 				</div>
-				<div class="element-list" bind:this={elementList}>
-					{#if formType === 'modal'}
-						{#each modalElements as element, index (element.id)}
-							<ElementRow
-								name={element.name}
-								type={element.type}
-								icon={elementIcons[element.type]}
-								selected={index === selectedIndex}
-								onselect={() => (selectedIndex = index)}
-								onduplicate={() => duplicateElement(index)}
-								ondelete={() => deleteElement(index)}
-							/>
-						{/each}
-					{:else}
-						{#each actionElements as element, index (element.id)}
-							<ElementRow
-								name={element.name}
-								type={element.type}
-								icon={elementIcons[element.type]}
-								selected={index === selectedActionIndex}
-								onselect={() => (selectedActionIndex = index)}
-								onduplicate={() => duplicateElement(index)}
-								ondelete={() => deleteElement(index)}
-							/>
-						{/each}
-					{/if}
-					{#if (formType === 'modal' ? modalElements.length : actionElements.length) === 0}
-						<EmptyState title="No elements yet">
-							{#snippet icon()}<Layers size={24} />{/snippet}
-						</EmptyState>
-					{/if}
-				</div>
+				<ElementList
+					elements={formType === 'modal' ? modalElements : actionElements}
+					selectedId={activeElement?.id}
+					icons={elementIcons}
+					onselect={selectElement}
+					onduplicate={duplicateElement}
+					ondelete={deleteElement}
+					onreorder={reorderElements}
+				/>
 			</section>
 
 			{#if activeElement}
@@ -411,11 +412,6 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 12px;
-	}
-	.element-list {
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
 	}
 	@media (max-width: 1399px) {
 		.inspector {
