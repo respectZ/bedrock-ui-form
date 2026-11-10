@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
+	import { page } from '$app/state';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
+	import EmptyState from '../components/editor/EmptyState.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { textures } from '../components/editor/mockup';
 	import {
@@ -17,7 +19,24 @@
 		ChevronDown
 	} from '@lucide/svelte';
 
-	let activeForm = $state<FormData['type']>('message');
+	const emptyTextures: typeof textures = [];
+	let scene = $derived(page.url.searchParams.get('mockup'));
+	let hasPages = $derived(scene !== 'empty');
+	let availableTextures = $derived(
+		scene === 'empty' || scene === 'empty-textures' ? emptyTextures : textures
+	);
+	let selectedType = $state<FormData['type']>();
+	let selectedScene = $state<string | null>();
+	let activeForm = $derived.by(() => {
+		if (!hasPages) return null;
+		if (selectedType && selectedScene === scene) return selectedType;
+		return scene === 'no-selection' ? null : 'message';
+	});
+
+	function selectForm(type: FormData['type']) {
+		selectedType = type;
+		selectedScene = scene;
+	}
 </script>
 
 <svelte:head>
@@ -55,43 +74,49 @@
 				<div class="panel-heading">
 					<Layers size={19} />
 					<h2 id="pages-heading">Pages</h2>
-					<span class="count">3</span>
-					<AddPagePopover />
+					<span class="count">{hasPages ? 3 : 0}</span>
+					<AddPagePopover pageNumber={hasPages ? 4 : 1} />
 				</div>
-				<div class="resource-list">
-					<button
-						type="button"
-						class={activeForm === 'action'
-							? 'page-row preset-filled-brand'
-							: 'page-row hover:preset-tonal'}
-						aria-current={activeForm === 'action' ? 'page' : undefined}
-						onclick={() => (activeForm = 'action')}
-					>
-						<Form size={19} />
-						<span>ActionForm 1</span>
-					</button>
-					<button
-						type="button"
-						class={activeForm === 'modal'
-							? 'page-row preset-filled-brand'
-							: 'page-row hover:preset-tonal'}
-						aria-current={activeForm === 'modal' ? 'page' : undefined}
-						onclick={() => (activeForm = 'modal')}
-					>
-						<Settings2 size={19} />
-						<span>ModalForm 2</span>
-					</button>
-					<button
-						type="button"
-						class={activeForm === 'message'
-							? 'page-row preset-filled-brand'
-							: 'page-row hover:preset-tonal'}
-						aria-current={activeForm === 'message' ? 'page' : undefined}
-						onclick={() => (activeForm = 'message')}
-					>
-						<Info size={19} />
-						<span>MessageForm 3</span>
-					</button>
+				<div class="resource-list" class:empty-resource={!hasPages}>
+					{#if hasPages}
+						<button
+							type="button"
+							class={activeForm === 'action'
+								? 'page-row preset-filled-brand'
+								: 'page-row hover:preset-tonal'}
+							aria-current={activeForm === 'action' ? 'page' : undefined}
+							onclick={() => selectForm('action')}
+						>
+							<Form size={19} />
+							<span>ActionForm 1</span>
+						</button>
+						<button
+							type="button"
+							class={activeForm === 'modal'
+								? 'page-row preset-filled-brand'
+								: 'page-row hover:preset-tonal'}
+							aria-current={activeForm === 'modal' ? 'page' : undefined}
+							onclick={() => selectForm('modal')}
+						>
+							<Settings2 size={19} />
+							<span>ModalForm 2</span>
+						</button>
+						<button
+							type="button"
+							class={activeForm === 'message'
+								? 'page-row preset-filled-brand'
+								: 'page-row hover:preset-tonal'}
+							aria-current={activeForm === 'message' ? 'page' : undefined}
+							onclick={() => selectForm('message')}
+						>
+							<Info size={19} />
+							<span>MessageForm 3</span>
+						</button>
+					{:else}
+						<EmptyState title="No pages yet">
+							{#snippet icon()}<Layers size={24} />{/snippet}
+						</EmptyState>
+					{/if}
 				</div>
 			</section>
 
@@ -102,7 +127,7 @@
 				<div class="panel-heading">
 					<Images size={19} />
 					<h2 id="textures-heading">Textures</h2>
-					<span class="count">{textures.length}</span>
+					<span class="count">{availableTextures.length}</span>
 					<button
 						type="button"
 						class="icon-button btn preset-filled-brand"
@@ -112,8 +137,8 @@
 						<Plus size={17} />
 					</button>
 				</div>
-				<div class="resource-list">
-					{#each textures as texture (texture.path)}
+				<div class="resource-list" class:empty-resource={availableTextures.length === 0}>
+					{#each availableTextures as texture (texture.path)}
 						<div class="texture-row">
 							<div class="texture-thumbnail">
 								<img src={texture.src} alt="" width="28" height="28" />
@@ -137,13 +162,17 @@
 								>
 							</div>
 						</div>
+					{:else}
+						<EmptyState title="No textures yet">
+							{#snippet icon()}<Images size={24} />{/snippet}
+						</EmptyState>
 					{/each}
 				</div>
 			</section>
 		</aside>
 
-		<FormPreview formType={activeForm} />
-		<FormInspector formType={activeForm} />
+		<FormPreview formType={activeForm} hasTextures={availableTextures.length > 0} />
+		<FormInspector formType={activeForm} textures={availableTextures} />
 	</main>
 </div>
 
@@ -207,6 +236,11 @@
 		gap: 6px;
 		overflow-y: auto;
 		padding: 12px;
+	}
+	.empty-resource {
+		flex: 1;
+		justify-content: center;
+		padding: 0;
 	}
 	.page-row {
 		display: flex;

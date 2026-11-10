@@ -2,24 +2,26 @@
 	import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { Plus } from '@lucide/svelte';
 
+	let { pageNumber = 4 }: { pageNumber?: number } = $props();
+
 	const formTypes = ['ActionForm', 'ModalForm', 'MessageForm'];
 	let open = $state(false);
 	let formType = $state('ActionForm');
-	let pageName = $state('ActionForm 4');
+	let pageName = $state('');
 	let nameInput: HTMLInputElement;
 
 	function handleOpenChange(details: { open: boolean }) {
 		open = details.open;
 		if (open) {
 			formType = 'ActionForm';
-			pageName = 'ActionForm 4';
+			pageName = `ActionForm ${pageNumber}`;
 		}
 	}
 
 	function changeFormType(nextType: string) {
 		// Keep a custom name; only replace the untouched suggestion.
-		if (pageName === `${formType} 4`) {
-			pageName = `${nextType} 4`;
+		if (pageName === `${formType} ${pageNumber}`) {
+			pageName = `${nextType} ${pageNumber}`;
 		}
 		formType = nextType;
 	}

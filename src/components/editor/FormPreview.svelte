@@ -3,8 +3,10 @@
 	import Bedrock from '../bedrock';
 	import type { Form } from '#lib/model.ts';
 	import { messageForm, modalForm } from './mockup';
+	import EmptyState from './EmptyState.svelte';
 
-	let { formType }: { formType: Form['type'] } = $props();
+	let { formType, hasTextures = true }: { formType: Form['type'] | null; hasTextures?: boolean } =
+		$props();
 
 	const pageLabels = {
 		action: 'ActionForm 1',
@@ -20,53 +22,63 @@
 	<div class="preview-toolbar">
 		<Eye size={17} />
 		<h2 id="preview-heading">Preview</h2>
-		<span class="preview-page">{pageLabels[formType]}</span>
-		<span class="preview-scale">100%</span>
+		{#if formType}
+			<span class="preview-page">{pageLabels[formType]}</span>
+			<span class="preview-scale">100%</span>
+		{/if}
 	</div>
 	<div class="preview-canvas grid-bg">
-		<div class="preview-form">
-			{#if formType === 'message'}
-				<Bedrock.MessageForm
-					title={messageForm.title}
-					body={messageForm.body}
-					button1={messageForm.btn1}
-					button2={messageForm.btn2}
-				/>
-			{:else if formType === 'modal'}
-				<Bedrock.LongForm title={modalForm.title}>
-					{#each modalForm.elements as element (element.type)}
-						{#if element.type === 'input'}
-							<Bedrock.TextInput {...element} />
-						{:else if element.type === 'dropdown'}
-							<Bedrock.Dropdown {...element} />
-						{:else if element.type === 'toggle'}
-							<Bedrock.Toggle {...element} />
-						{:else if element.type === 'slider'}
-							<Bedrock.Slider {...element} />
-						{/if}
-					{/each}
-					<Bedrock.LightButton>
-						<div class="flex h-full items-center justify-center text-center">
-							<Bedrock.Text text="Submit" class="line-clamp-2" />
-						</div>
-					</Bedrock.LightButton>
-				</Bedrock.LongForm>
-			{:else}
-				<Bedrock.LongForm title="Server menu" body="Choose a destination.">
-					<Bedrock.Header label="Destinations" />
-					<Bedrock.LightButton icon="textures/amethyst_shard.png">
-						<div class="flex h-full items-center justify-center text-center">
-							<Bedrock.Text text="Crystal shop" class="line-clamp-2" />
-						</div>
-					</Bedrock.LightButton>
-					<Bedrock.LightButton>
-						<div class="flex h-full items-center justify-center text-center">
-							<Bedrock.Text text="Back to spawn" class="line-clamp-2" />
-						</div>
-					</Bedrock.LightButton>
-				</Bedrock.LongForm>
-			{/if}
-		</div>
+		{#if formType}
+			<div class="preview-form">
+				{#if formType === 'message'}
+					<Bedrock.MessageForm
+						title={messageForm.title}
+						body={messageForm.body}
+						button1={messageForm.btn1}
+						button2={messageForm.btn2}
+					/>
+				{:else if formType === 'modal'}
+					<Bedrock.LongForm title={modalForm.title}>
+						{#each modalForm.elements as element (element.type)}
+							{#if element.type === 'input'}
+								<Bedrock.TextInput {...element} />
+							{:else if element.type === 'dropdown'}
+								<Bedrock.Dropdown {...element} />
+							{:else if element.type === 'toggle'}
+								<Bedrock.Toggle {...element} />
+							{:else if element.type === 'slider'}
+								<Bedrock.Slider {...element} />
+							{/if}
+						{/each}
+						<Bedrock.LightButton>
+							<div class="flex h-full items-center justify-center text-center">
+								<Bedrock.Text text="Submit" class="line-clamp-2" />
+							</div>
+						</Bedrock.LightButton>
+					</Bedrock.LongForm>
+				{:else}
+					<Bedrock.LongForm title="Server menu" body="Choose a destination.">
+						<Bedrock.Header label="Destinations" />
+						<Bedrock.LightButton icon={hasTextures ? 'textures/amethyst_shard.png' : undefined}>
+							<div class="flex h-full items-center justify-center text-center">
+								<Bedrock.Text text="Crystal shop" class="line-clamp-2" />
+							</div>
+						</Bedrock.LightButton>
+						<Bedrock.LightButton>
+							<div class="flex h-full items-center justify-center text-center">
+								<Bedrock.Text text="Back to spawn" class="line-clamp-2" />
+							</div>
+						</Bedrock.LightButton>
+					</Bedrock.LongForm>
+				{/if}
+			</div>
+		{:else}
+			<div class="preview-empty">
+				<EmptyState title="No page selected">
+					{#snippet icon()}<Eye size={24} />{/snippet}
+				</EmptyState>
+			</div>
+		{/if}
 	</div>
 </section>
 
@@ -111,6 +123,10 @@
 	}
 	.preview-form {
 		flex-shrink: 0;
+		margin: auto;
+	}
+	.preview-empty {
+		width: 100%;
 		margin: auto;
 	}
 	.grid-bg {

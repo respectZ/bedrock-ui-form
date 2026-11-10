@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { Check, ChevronDown, ImageOff, Upload, X } from '@lucide/svelte';
+	import EmptyState from './EmptyState.svelte';
 
 	type TextureOption = {
 		name: string;
@@ -23,7 +24,7 @@
 	<span id={`${id}-label`} class="field-label">Icon</span>
 	<Popover
 		onOpenChange={({ open }) => {
-			if (open) draftPath = selectedPath;
+			if (open) draftPath = selectedTexture?.path;
 		}}
 		initialFocusEl={() =>
 			choicesElement?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? null}
@@ -60,26 +61,30 @@
 								<span>No icon</span>
 								{#if !draftPath}<Check size={15} />{/if}
 							</button>
-							<div class="texture-grid">
-								{#each textures as texture (texture.path)}
-									<button
-										type="button"
-										class="texture-tile choice"
-										class:selected={draftPath === texture.path}
-										aria-pressed={draftPath === texture.path}
-										title={texture.path}
-										onclick={() => (draftPath = texture.path)}
-									>
-										<div class="tile-preview">
-											<img src={texture.src} alt="" width="40" height="40" />
-											{#if draftPath === texture.path}
-												<span class="selection-check"><Check size={14} /></span>
-											{/if}
-										</div>
-										<span class="tile-name">{texture.name}</span>
-									</button>
-								{/each}
-							</div>
+							{#if textures.length > 0}
+								<div class="texture-grid">
+									{#each textures as texture (texture.path)}
+										<button
+											type="button"
+											class="texture-tile choice"
+											class:selected={draftPath === texture.path}
+											aria-pressed={draftPath === texture.path}
+											title={texture.path}
+											onclick={() => (draftPath = texture.path)}
+										>
+											<div class="tile-preview">
+												<img src={texture.src} alt="" width="40" height="40" />
+												{#if draftPath === texture.path}
+													<span class="selection-check"><Check size={14} /></span>
+												{/if}
+											</div>
+											<span class="tile-name">{texture.name}</span>
+										</button>
+									{/each}
+								</div>
+							{:else}
+								<EmptyState title="No textures yet" />
+							{/if}
 						</div>
 						<div class="picker-footer">
 							<button type="button" class="import-button hover:preset-tonal">
