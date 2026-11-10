@@ -31,6 +31,18 @@
 	let selectedIndex = $state(0);
 	let selectedElement = $derived(modalForm.elements[selectedIndex]);
 
+	const actionElements = [
+		{ type: 'header', label: 'Destinations' },
+		{
+			type: 'button',
+			label: 'Crystal shop',
+			icon: 'textures/items/amethyst_shard.png'
+		},
+		{ type: 'button', label: 'Back to spawn', icon: undefined }
+	] as const;
+	let selectedActionIndex = $state(1);
+	let selectedActionElement = $derived(actionElements[selectedActionIndex]);
+
 	const elementIcons = {
 		input: TextCursorInput,
 		dropdown: List,
@@ -97,7 +109,9 @@
 				<div class="section-heading">
 					<Layers size={18} />
 					<h2 id="elements-heading">Elements</h2>
-					<span class="count">{formType === 'modal' ? modalForm.elements.length : 3}</span>
+					<span class="count">
+						{formType === 'modal' ? modalForm.elements.length : actionElements.length}
+					</span>
 					<AddElementMenu {formType} />
 				</div>
 				<div class="element-list">
@@ -119,24 +133,25 @@
 							</button>
 						{/each}
 					{:else}
-						<button type="button" class="element-row hover:preset-tonal" aria-pressed="false">
-							<GripVertical size={14} class="muted" />
-							<Heading size={16} />
-							<span class="element-name">Destinations</span>
-							<span class="element-type">header</span>
-						</button>
-						<button type="button" class="element-row preset-filled-brand" aria-pressed="true">
-							<GripVertical size={14} class="opacity-60" />
-							<MousePointer2 size={16} />
-							<span class="element-name">Crystal shop</span>
-							<span class="element-type">button</span>
-						</button>
-						<button type="button" class="element-row hover:preset-tonal" aria-pressed="false">
-							<GripVertical size={14} class="muted" />
-							<MousePointer2 size={16} />
-							<span class="element-name">Back to spawn</span>
-							<span class="element-type">button</span>
-						</button>
+						{#each actionElements as element, index (element.label)}
+							{@const ElementIcon = element.type === 'header' ? Heading : MousePointer2}
+							<button
+								type="button"
+								class={index === selectedActionIndex
+									? 'element-row preset-filled-brand'
+									: 'element-row hover:preset-tonal'}
+								aria-pressed={index === selectedActionIndex}
+								onclick={() => (selectedActionIndex = index)}
+							>
+								<GripVertical
+									size={14}
+									class={index === selectedActionIndex ? 'opacity-60' : 'muted'}
+								/>
+								<ElementIcon size={16} />
+								<span class="element-name">{element.label}</span>
+								<span class="element-type">{element.type}</span>
+							</button>
+						{/each}
 					{/if}
 				</div>
 			</section>
@@ -182,20 +197,26 @@
 						<PropertyField label="Tooltip" value={selectedElement.options.tooltip} multiline />
 					</div>
 				{:else}
+					{@const SelectedIcon = selectedActionElement.type === 'header' ? Heading : MousePointer2}
 					<div class="section-heading">
-						<MousePointer2 size={18} />
-						<h2 id="element-heading">Button Properties</h2>
+						<SelectedIcon size={18} />
+						<h2 id="element-heading">
+							{selectedActionElement.type === 'header' ? 'Header Properties' : 'Button Properties'}
+						</h2>
 					</div>
-					<div class="property-fields">
-						<PropertyField label="Text" value="Crystal shop" />
-						<TexturePicker
-							{textures}
-							selectedPath="textures/items/amethyst_shard.png"
-							{onImportTexture}
-						/>
-						<OnClickPicker buttonLabel="Crystal shop" pages={pageOptions} />
-						<ButtonNotes buttonLabel="Crystal shop" />
-					</div>
+					<!-- Keep each panel mounted so switching elements preserves its local drafts. -->
+					{#each actionElements as element, index (element.label)}
+						<div hidden={index !== selectedActionIndex}>
+							<div class="property-fields">
+								<PropertyField label="Text" value={element.label} />
+								{#if element.type === 'button'}
+									<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
+									<OnClickPicker buttonLabel={element.label} pages={pageOptions} />
+									<ButtonNotes buttonLabel={element.label} />
+								{/if}
+							</div>
+						</div>
+					{/each}
 				{/if}
 			</section>
 		{/if}
