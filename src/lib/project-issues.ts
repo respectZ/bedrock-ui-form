@@ -4,5 +4,8 @@ export type ProjectIssue = {
 	message: string;
 	pageId?: string;
 	elementId?: number;
+	textureId?: string;
+	button?: 'button1' | 'button2' | 'submit';
+	blocksPreview?: boolean;
 	field?: string;
 };

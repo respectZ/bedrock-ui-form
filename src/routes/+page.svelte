@@ -31,6 +31,8 @@
 		type TextureRename
 	} from '../components/editor/RenameTexturePopover.svelte';
 	import type { ProjectIssue } from '#lib/project-issues.ts';
+	import { validateProject } from '#lib/project-validation.ts';
+	import { fieldByLabel } from '../components/editor/field-focus';
 	import type { ProjectMetadata } from '#lib/project-metadata.ts';
 	import {
 		createProjectDocument,
@@ -46,6 +48,11 @@
 
 	type EditorTexture = ProjectTexture & { src: string };
 	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
+	const buttonNames: Record<NonNullable<ProjectIssue['button']>, string> = {
+		button1: 'Button 1',
+		button2: 'Button 2',
+		submit: 'Submit'
+	};
 
 	let scene = $derived(page.url.searchParams.get('mockup'));
 	const initial = untrack(() => exampleState(scene));
@@ -181,12 +188,7 @@
 				? document.querySelector<HTMLElement>(
 						'.inspector [aria-labelledby="element-heading"] input, .inspector [aria-labelledby="element-heading"] textarea'
 					)
-				: Array.from(document.querySelectorAll<HTMLElement>('.inspector input')).find((input) =>
-						input
-							.getAttribute('aria-labelledby')
-							?.split(' ')
-							.some((labelId) => document.getElementById(labelId)?.textContent === fieldLabel)
-					);
+				: fieldByLabel(document.querySelector('.inspector'), fieldLabel);
 		field?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		field?.focus();
 	}
@@ -206,20 +208,10 @@
 	);
 	let projectDialog = $state<'create' | 'settings' | null>(null);
 	let projectReturnFocus = $state<HTMLElement | null>(null);
+	let projectInitialField = $state('Project name');
 	let exportDialogOpen = $state(false);
 	let exportReturnFocus = $state<HTMLElement | null>(null);
-	let exportIssues = $derived<ProjectIssue[]>(
-		projectMetadata.entryPageId
-			? []
-			: [
-					{
-						id: 'entry',
-						severity: 'error',
-						message: 'Choose an entry page in Project settings.',
-						field: 'Entry page'
-					}
-				]
-	);
+	let exportIssues = $derived(validateProject(project, assets));
 	const recovery = new ProjectRecovery();
 	let ready = $state(untrack(() => scene !== null));
 	let recoveryEnabled = $state(false);
@@ -507,13 +499,52 @@
 		}
 	}
 
-	function showExportIssue() {
+	async function showExportIssue(issue: ProjectIssue) {
+		if (!issue.pageId && !issue.textureId && issue.field !== 'Pages') {
+			previewSession++;
+			exportDialogOpen = false;
+			await openProjectDialog('settings', exportReturnFocus, issue.field);
+			return;
+		}
+		if (issue.pageId) {
+			selectPage(issue.pageId);
+			const page = pages.find((page) => page.id === issue.pageId);
+			if (page && issue.elementId !== undefined) {
+				const elements =
+					page.type === 'action' ? page.draft.actionElements : page.draft.modalElements;
+				const index = elements.findIndex((element) => element.id === issue.elementId);
+				if (index >= 0) selectedElements.set(page.id, index);
+			}
+		} else previewSession++;
+		await tick();
+		let target: HTMLElement | null | undefined;
+		const inspector = document.querySelector('.inspector');
+		if (issue.textureId) {
+			const index = project.textures.findIndex((texture) => texture.id === issue.textureId);
+			target = textureList.querySelectorAll<HTMLButtonElement>('.rename-texture-trigger')[index];
+		} else if (issue.field === 'Pages') {
+			target = pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button');
+		} else if (issue.field === 'Page name') {
+			const index = pages.findIndex((page) => page.id === issue.pageId);
+			target = pageList.querySelectorAll<HTMLButtonElement>('[aria-label^="Rename "]')[index];
+		} else if (issue.field === 'Target page') {
+			target = issue.button
+				? fieldByLabel(inspector, `${buttonNames[issue.button]} target page`)
+				: inspector?.querySelector<HTMLSelectElement>('.on-click-picker select');
+		} else if (issue.field) target = fieldByLabel(inspector, issue.field);
+		target ??= pageList.querySelector<HTMLButtonElement>('[aria-current="page"]');
+		target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		exportReturnFocus = target ?? exportReturnFocus;
 		exportDialogOpen = false;
-		void openProjectDialog('settings', exportReturnFocus);
 	}
 
-	async function openProjectDialog(mode: 'create' | 'settings', trigger: HTMLElement | null) {
+	async function openProjectDialog(
+		mode: 'create' | 'settings',
+		trigger: HTMLElement | null,
+		field = 'Project name'
+	) {
 		projectReturnFocus = trigger;
+		projectInitialField = field;
 		await tick();
 		projectDialog = mode;
 	}
@@ -844,6 +875,7 @@
 				selectedPage={activePage}
 				{pages}
 				textures={availableTextures}
+				issues={exportIssues}
 				resetKey={previewSession}
 				bind:mode={previewMode}
 				onselect={selectPreviewElement}
@@ -876,6 +908,7 @@
 			pages={pageOptions}
 			hasChanges={dirty}
 			returnFocusTo={projectReturnFocus}
+			initialField={projectInitialField}
 			onclose={() => (projectDialog = null)}
 			onconfirm={applyProjectMetadata}
 		/>

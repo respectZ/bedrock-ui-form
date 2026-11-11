@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { PenLine } from '@lucide/svelte';
+	import { isSafeTexturePath } from '#lib/texture-path.ts';
 
 	type Props = {
 		name: string;
@@ -20,9 +21,15 @@
 	let nameInput: HTMLInputElement;
 	const id = $props.id();
 	let pathError = $derived(
-		textures.some((texture) => texture.path !== path && texture.path === texturePath.trim())
-			? 'A texture already uses this path.'
-			: ''
+		texturePath.trim() && !isSafeTexturePath(texturePath.trim())
+			? 'Use a safe relative PNG path without traversal or backslashes.'
+			: textures.some(
+						(texture) =>
+							texture.path !== path &&
+							texture.path.toLowerCase() === texturePath.trim().toLowerCase()
+				  )
+				? 'A texture already uses this path.'
+				: ''
 	);
 	let canRename = $derived(textureName.trim() && texturePath.trim() && !pathError);
 

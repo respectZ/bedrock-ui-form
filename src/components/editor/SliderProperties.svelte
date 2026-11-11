@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PropertyField from './PropertyField.svelte';
 	import type { SliderElementDraft } from './element-drafts';
+	import { validateSlider } from '../../lib/slider-validation';
 
 	type SliderField = 'minimumValue' | 'maximumValue' | 'defaultValue' | 'valueStep' | 'tooltip';
 
@@ -12,46 +13,7 @@
 		onvaluechange: (field: SliderField, value: string) => void;
 	} = $props();
 
-	const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-
-	function parseNumber(value: string) {
-		const text = value.trim();
-		if (!decimalNumber.test(text)) return undefined;
-		const number = Number(text);
-		return Number.isFinite(number) ? number : undefined;
-	}
-
-	let errors = $derived.by(() => {
-		const minimum = parseNumber(element.minimumValue);
-		const maximum = parseNumber(element.maximumValue);
-		const defaultValue = parseNumber(element.options.defaultValue);
-		const step = parseNumber(element.options.valueStep);
-
-		return {
-			minimumValue: minimum === undefined ? 'Enter a finite number.' : '',
-			maximumValue:
-				maximum === undefined
-					? 'Enter a finite number.'
-					: minimum !== undefined && maximum <= minimum
-						? 'Must be greater than minimum.'
-						: '',
-			defaultValue:
-				defaultValue === undefined
-					? 'Enter a finite number.'
-					: minimum !== undefined &&
-						  maximum !== undefined &&
-						  minimum < maximum &&
-						  (defaultValue < minimum || defaultValue > maximum)
-						? 'Must be within the range.'
-						: '',
-			valueStep:
-				step === undefined
-					? 'Enter a finite number.'
-					: step <= 0
-						? 'Must be greater than zero.'
-						: ''
-		};
-	});
+	let errors = $derived(validateSlider(element));
 </script>
 
 <div class="slider-properties">

@@ -1,3 +1,5 @@
+export const SUPPORTED_TARGET_VERSION = '1.26.60';
+
 export type ProjectMetadata = {
 	name: string;
 	namespace: string;
@@ -17,7 +19,7 @@ export function createProjectMetadata(
 		description: '',
 		version: '1.0.0',
 		entryPageId: '',
-		targetVersion: '1.26.60'
+		targetVersion: SUPPORTED_TARGET_VERSION
 	};
 }
 
@@ -44,5 +46,7 @@ export function metadataErrors(
 	) {
 		errors.version = 'Use three nonnegative whole numbers, such as 1.0.0.';
 	}
+	if (metadata.targetVersion !== SUPPORTED_TARGET_VERSION)
+		errors.targetVersion = `Only Bedrock ${SUPPORTED_TARGET_VERSION} is supported.`;
 	return errors;
 }

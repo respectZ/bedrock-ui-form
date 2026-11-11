@@ -390,6 +390,7 @@
 										<span>Default option</span>
 										<select
 											class="select"
+											aria-label="Default option"
 											bind:value={
 												() => element.options?.defaultValueIndex ?? '',
 												(value) => {

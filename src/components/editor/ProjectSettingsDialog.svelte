@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { tick, untrack } from 'svelte';
+	import { fieldByLabel } from './field-focus';
 	import {
 		createProjectMetadata,
 		metadataErrors,
+		SUPPORTED_TARGET_VERSION,
 		suggestNamespace,
 		type ProjectMetadata
 	} from '#lib/project-metadata.ts';
@@ -14,6 +16,7 @@
 		pages,
 		hasChanges,
 		returnFocusTo,
+		initialField = 'Project name',
 		onclose,
 		onconfirm
 	}: {
@@ -22,6 +25,7 @@
 		pages: readonly { value: string; label: string }[];
 		hasChanges: boolean;
 		returnFocusTo: HTMLElement | null;
+		initialField?: string;
 		onclose: () => void;
 		onconfirm: (metadata: ProjectMetadata) => void;
 	} = $props();
@@ -33,6 +37,7 @@
 	let confirmingReplacement = $state(false);
 	let nameInput = $state<HTMLInputElement>()!;
 	let cancelButton = $state<HTMLButtonElement>()!;
+	let formElement = $state<HTMLFormElement>()!;
 	let errors = $derived(metadataErrors(draft));
 	const id = $props.id();
 
@@ -60,7 +65,7 @@
 	onOpenChange={(details) => {
 		if (!details.open) onclose();
 	}}
-	initialFocusEl={() => nameInput}
+	initialFocusEl={() => fieldByLabel(formElement ?? null, initialField) ?? nameInput}
 	finalFocusEl={() => returnFocusTo}
 >
 	<Portal>
@@ -95,7 +100,7 @@
 						>
 					</div>
 				{:else}
-					<form onsubmit={submit} novalidate>
+					<form onsubmit={submit} novalidate bind:this={formElement}>
 						<div class="project-dialog-body">
 							<label
 								>Project name<input
@@ -155,16 +160,39 @@
 									>{/if}
 							</label>
 							{#if mode === 'settings'}<label
-									>Entry page<select class="select" bind:value={draft.entryPageId}
+									>Entry page<select
+										class="select"
+										aria-label="Entry page"
+										bind:value={draft.entryPageId}
 										><option value="">Choose an entry page</option
 										>{#each pages as page (page.value)}<option value={page.value}
 												>{page.label}</option
 											>{/each}</select
 									></label
 								>{/if}
-							<details>
+							<details open={initialField === 'Target version'}>
 								<summary>Compatibility</summary>
-								<p>Bedrock {draft.targetVersion} or later with the supported stable Script API.</p>
+								<label>
+									Target version
+									<select
+										class="select"
+										aria-label="Target version"
+										bind:value={draft.targetVersion}
+										aria-invalid={submitted && !!errors.targetVersion}
+									>
+										{#if draft.targetVersion !== SUPPORTED_TARGET_VERSION}
+											<option value={draft.targetVersion}
+												>{draft.targetVersion} (unsupported)</option
+											>
+										{/if}
+										<option value={SUPPORTED_TARGET_VERSION}
+											>Bedrock {SUPPORTED_TARGET_VERSION}</option
+										>
+									</select>
+									{#if submitted && errors.targetVersion}<span class="field-error"
+											>{errors.targetVersion}</span
+										>{/if}
+								</label>
 							</details>
 						</div>
 						<div class="project-dialog-actions">

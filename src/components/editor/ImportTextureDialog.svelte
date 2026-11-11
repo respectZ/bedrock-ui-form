@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { ImageOff, X } from '@lucide/svelte';
+	import { isSafeTexturePath } from '#lib/texture-path.ts';
 
 	type Props = {
 		open: boolean;
@@ -30,9 +31,11 @@
 				: ''
 	);
 	let pathError = $derived(
-		textures.some((texture) => texture.path === texturePath.trim())
-			? 'A texture already uses this path.'
-			: ''
+		texturePath.trim() && !isSafeTexturePath(texturePath.trim())
+			? 'Use a safe relative PNG path without traversal or backslashes.'
+			: textures.some((texture) => texture.path.toLowerCase() === texturePath.trim().toLowerCase())
+				? 'A texture already uses this path.'
+				: ''
 	);
 	let canImport = $derived(
 		selectedFile &&

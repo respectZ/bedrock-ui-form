@@ -7,8 +7,7 @@
 		type MinecraftNavigationAction,
 		type MinecraftNavigationState
 	} from '#lib/minecraft-navigation.ts';
-	import { validateSlider } from '#lib/slider-validation.ts';
-	import { dropdownChoices } from '#lib/form-options.ts';
+	import type { ProjectIssue } from '#lib/project-issues.ts';
 	import LiveForm from './LiveForm.svelte';
 	import EmptyState from './EmptyState.svelte';
 
@@ -16,6 +15,7 @@
 		selectedPage,
 		pages,
 		textures,
+		issues,
 		resetKey,
 		mode = $bindable<'edit' | 'preview'>('edit'),
 		onselect,
@@ -24,6 +24,7 @@
 		selectedPage: ProjectPage | null;
 		pages: readonly ProjectPage[];
 		textures: readonly { path: string; src: string }[];
+		issues: readonly ProjectIssue[];
 		resetKey: number;
 		mode: 'edit' | 'preview';
 		onselect: (id: number) => void;
@@ -41,7 +42,9 @@
 			? (pages.find((page) => page.id === navigation?.pageId) ?? null)
 			: selectedPage
 	);
-	let pageIssue = $derived(displayedPage ? formIssue(displayedPage) : '');
+	let pageIssue = $derived(
+		issues.find((issue) => issue.blocksPreview && issue.pageId === displayedPage?.id)?.message ?? ''
+	);
 
 	$effect(() => {
 		if (resetKey === seenResetKey) return;
@@ -54,32 +57,12 @@
 		});
 	});
 
-	function formIssue(page: ProjectPage) {
-		if (page.type === 'action') {
-			for (const element of page.draft.actionElements) {
-				if (element.type === 'button' && element.icon && !textureSources.get(element.icon))
-					return `Missing texture: ${element.name}`;
-			}
-		}
-		if (page.type === 'modal') {
-			for (const element of page.draft.modalElements) {
-				if (element.type === 'slider' && Object.values(validateSlider(element)).some(Boolean))
-					return `Invalid slider values: ${element.name}`;
-				if (element.type === 'dropdown') {
-					const choices = dropdownChoices(element.items);
-					if (
-						!choices.length ||
-						!choices.some((choice) => choice.index === element.options?.defaultValueIndex)
-					)
-						return `Choose a valid default option: ${element.name}`;
-				}
-			}
-		}
-		return '';
-	}
-
 	function beginPreview() {
-		if (!selectedPage || formIssue(selectedPage)) return;
+		if (
+			!selectedPage ||
+			issues.some((issue) => issue.blocksPreview && issue.pageId === selectedPage.id)
+		)
+			return;
 		mode = 'preview';
 		navigation = { pageId: selectedPage.id, history: [] };
 		notice = '';
