@@ -12,6 +12,8 @@
 	} from '../components/editor/ImportTextureDialog.svelte';
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
 	import RemoveTextureDialog from '../components/editor/RemoveTextureDialog.svelte';
+	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
+	import { createProjectMetadata, type ProjectMetadata } from '#lib/project-metadata.ts';
 	import RenameTexturePopover, {
 		type TextureRename
 	} from '../components/editor/RenameTexturePopover.svelte';
@@ -75,6 +77,33 @@
 		return pages.find((entry) => entry.id === id) ?? null;
 	});
 	let activeForm = $derived(activePage?.type ?? null);
+	let projectMetadata = $state(createProjectMetadata('Sample project', 'sample_ui'));
+	let projectDialog = $state<'create' | 'settings' | null>(null);
+	let projectReturnFocus = $state<HTMLElement | null>(null);
+
+	async function openProjectDialog(mode: 'create' | 'settings', trigger: HTMLElement | null) {
+		projectReturnFocus = trigger;
+		await tick();
+		projectDialog = mode;
+	}
+
+	async function applyProjectMetadata(metadata: ProjectMetadata) {
+		if (projectDialog === 'create') {
+			localPages = [];
+			localPagesScene = scene;
+			nextPageId = 1;
+			localTextures = [];
+			localTexturesScene = scene;
+			selectPage(undefined);
+			await tick();
+			releaseImportedTextureUrls();
+			projectReturnFocus =
+				pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button') ??
+				null;
+		}
+		projectMetadata = metadata;
+		projectDialog = null;
+	}
 
 	function selectPage(id: string | undefined) {
 		selectedPageId = id;
@@ -300,11 +329,20 @@
 		<AppBar.Toolbar class="editor-toolbar flex items-center justify-start gap-2">
 			<AppBar.Headline class="mr-5 text-xl font-bold">bedrock-ui-form</AppBar.Headline>
 			<Menu>
-				<Menu.Trigger class="btn w-fit">File <ChevronDown size={14} /></Menu.Trigger>
+				<Menu.Trigger class="file-menu-trigger btn w-fit"
+					>File <ChevronDown size={14} /></Menu.Trigger
+				>
 				<Portal>
 					<Menu.Positioner>
 						<Menu.Content>
-							<Menu.Item value="new">New</Menu.Item>
+							<Menu.Item
+								value="new"
+								onclick={() =>
+									openProjectDialog(
+										'create',
+										document.querySelector<HTMLElement>('.file-menu-trigger')
+									)}>New project</Menu.Item
+							>
 							<Menu.Item value="open">Open</Menu.Item>
 							<Menu.Separator />
 							<Menu.Item value="export">Export as .mcaddon</Menu.Item>
@@ -312,7 +350,12 @@
 					</Menu.Positioner>
 				</Portal>
 			</Menu>
-			<button type="button" class="btn">Project</button>
+			<button
+				type="button"
+				class="btn"
+				title={projectMetadata.name}
+				onclick={(event) => openProjectDialog('settings', event.currentTarget)}>Project</button
+			>
 		</AppBar.Toolbar>
 	</AppBar>
 
@@ -419,6 +462,17 @@
 			/>
 		{/key}
 	</main>
+	{#if projectDialog}
+		<ProjectSettingsDialog
+			mode={projectDialog}
+			metadata={projectMetadata}
+			pages={pageOptions}
+			hasChanges={pages.length > 0 || availableTextures.length > 0}
+			returnFocusTo={projectReturnFocus}
+			onclose={() => (projectDialog = null)}
+			onconfirm={applyProjectMetadata}
+		/>
+	{/if}
 	<ImportTextureDialog
 		bind:open={importDialogOpen}
 		returnFocusTo={importReturnFocus}
