@@ -16,6 +16,7 @@
 	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
 	import FileMenu, { type FileAction } from '../components/editor/FileMenu.svelte';
 	import ExportDialog from '../components/editor/ExportDialog.svelte';
+	import MinecraftGuideDialog from '../components/editor/MinecraftGuideDialog.svelte';
 	import SaveProjectDialog from '../components/editor/SaveProjectDialog.svelte';
 	import ConfirmProjectDialog from '../components/editor/ConfirmProjectDialog.svelte';
 	import { encodeProjectFile, decodeProjectFile } from '#lib/project-file.ts';
@@ -213,6 +214,8 @@
 	let projectInitialField = $state('Project name');
 	let exportDialogOpen = $state(false);
 	let exportReturnFocus = $state<HTMLElement | null>(null);
+	let guideOpen = $state(false);
+	let guideReturnFocus = $state<HTMLElement | null>(null);
 	let exportIssues = $derived(validateProject(project, assets));
 	const generatedVersions = new SvelteMap<string, string>();
 	const recovery = new ProjectRecovery();
@@ -350,6 +353,7 @@
 			projectDialog ||
 			saveDialogOpen ||
 			exportDialogOpen ||
+			guideOpen ||
 			pendingOpen ||
 			operationError
 		)
@@ -419,6 +423,10 @@
 			};
 		} finally {
 			fileBusy = false;
+		}
+		if (!pendingOpen && !operationError) {
+			await tick();
+			fileReturnFocus?.focus();
 		}
 	}
 
@@ -510,6 +518,10 @@
 			exportReturnFocus = trigger;
 			await tick();
 			exportDialogOpen = true;
+		} else if (action === 'guide') {
+			guideReturnFocus = trigger;
+			await tick();
+			guideOpen = true;
 		}
 	}
 
@@ -957,6 +969,13 @@
 			onexport={exportAddon}
 			onclose={() => (exportDialogOpen = false)}
 			onissue={showExportIssue}
+		/>
+	{/if}
+	{#if guideOpen}
+		<MinecraftGuideDialog
+			{project}
+			returnFocusTo={guideReturnFocus}
+			onclose={() => (guideOpen = false)}
 		/>
 	{/if}
 	<input
