@@ -9,9 +9,15 @@
 		HOVER: 'textures/ui/edit_box_indent.png'
 	};
 
-	type Props = Omit<InputElement, 'type'>;
-	let { label, options }: Props = $props();
-	let imgSrc = $derived(IMAGES.OFF);
+	type Props = Omit<InputElement, 'type'> & {
+		value?: string;
+		onchange?: (value: string) => void;
+	};
+	let { label, placeholderText, options, value, onchange }: Props = $props();
+	let local = $state<{ initial: string; value: string }>();
+	const initial = $derived(options?.defaultValue ?? '');
+	const current = $derived(value ?? (local?.initial === initial ? local.value : initial));
+	const imgSrc = IMAGES.OFF;
 </script>
 
 <div class="flex">
@@ -21,7 +27,18 @@
 	{/if}
 </div>
 <NineSlice src={imgSrc} slice={2} height="64px" class="flex items-center px-1">
-	<input type="text" placeholder="mystery" class="bedrock-input w-full" />
+	<input
+		type="text"
+		aria-label={label || 'Text input'}
+		placeholder={placeholderText}
+		value={current}
+		oninput={(event) => {
+			const next = event.currentTarget.value;
+			local = { initial, value: next };
+			onchange?.(next);
+		}}
+		class="bedrock-input w-full"
+	/>
 </NineSlice>
 
 <style>

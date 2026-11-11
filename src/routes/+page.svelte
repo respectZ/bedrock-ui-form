@@ -113,6 +113,7 @@
 			(page) => !previous.pages.some((before) => before.id === page.id)
 		);
 		project = next;
+		previewSession++;
 		if (restoredPage) selectedPageId = restoredPage.id;
 		else if (!next.pages.some((page) => page.id === selectedPageId))
 			selectedPageId = next.metadata.entryPageId || next.pages[0]?.id;
@@ -155,7 +156,40 @@
 	let pageList = $state<HTMLDivElement>()!;
 	let textureList = $state<HTMLDivElement>()!;
 	let activePage = $derived(pages.find((entry) => entry.id === selectedPageId) ?? null);
-	let activeForm = $derived(activePage?.type ?? null);
+	let previewMode = $state<'edit' | 'preview'>('edit');
+	let previewSession = $state(0);
+
+	async function selectPreviewElement(id: number) {
+		if (!activePage) return;
+		if (id >= 0) {
+			const elements =
+				activePage.type === 'action'
+					? activePage.draft.actionElements
+					: activePage.draft.modalElements;
+			const index = elements.findIndex((element) => element.id === id);
+			if (index >= 0) selectedElements.set(activePage.id, index);
+		}
+		await tick();
+		const fieldLabel =
+			activePage.type === 'modal'
+				? 'Submit button text'
+				: id === -2
+					? 'Button 2 text'
+					: 'Button 1 text';
+		const field =
+			id >= 0
+				? document.querySelector<HTMLElement>(
+						'.inspector [aria-labelledby="element-heading"] input, .inspector [aria-labelledby="element-heading"] textarea'
+					)
+				: Array.from(document.querySelectorAll<HTMLElement>('.inspector input')).find((input) =>
+						input
+							.getAttribute('aria-labelledby')
+							?.split(' ')
+							.some((labelId) => document.getElementById(labelId)?.textContent === fieldLabel)
+					);
+		field?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		field?.focus();
+	}
 	let importDialogOpen = $state(false);
 	let importReturnFocus = $state<HTMLElement | null>(null);
 	let deleteDialogOpen = $state(false);
@@ -434,6 +468,7 @@
 		assets = nextAssets;
 		selectedPageId = selectedId;
 		selectedElements.clear();
+		previewSession++;
 		history.reset(next);
 		historyGroup = null;
 		canUndo = false;
@@ -504,6 +539,7 @@
 
 	function selectPage(id: string | undefined) {
 		selectedPageId = id;
+		previewSession++;
 	}
 
 	function reorderPages(from: number, to: number) {
@@ -805,11 +841,16 @@
 
 		{#key activePage?.id}
 			<FormPreview
-				formType={activeForm}
-				pageName={activePage?.name ?? ''}
-				hasTextures={scene !== 'empty' && scene !== 'empty-textures'}
+				selectedPage={activePage}
+				{pages}
+				textures={availableTextures}
+				resetKey={previewSession}
+				bind:mode={previewMode}
+				onselect={selectPreviewElement}
+				oneditpage={(id) => (selectedPageId = id)}
 			/>
 			<FormInspector
+				disabled={previewMode === 'preview'}
 				bind:draft={
 					() => activePage?.draft ?? null,
 					(value) => {

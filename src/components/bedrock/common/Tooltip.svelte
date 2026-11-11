@@ -12,7 +12,7 @@
 
 <div class="flex items-center justify-center">
 	<Tooltip positioning={{ placement: 'top' }}>
-		<Tooltip.Trigger>
+		<Tooltip.Trigger aria-label={label}>
 			<div
 				style:background-image={`url(${srcImg})`}
 				class="h-4 w-4 items-center justify-center bg-contain bg-center bg-no-repeat {className}"

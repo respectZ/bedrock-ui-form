@@ -34,12 +34,14 @@
 	let {
 		draft = $bindable(null),
 		selectedIndex = $bindable(0),
+		disabled = false,
 		pages,
 		textures = sampleTextures,
 		onImportTexture
 	}: {
 		draft: PageDraft | null;
 		selectedIndex: number;
+		disabled?: boolean;
 		pages: readonly { value: string; label: string }[];
 		textures?: typeof sampleTextures;
 		onImportTexture: (trigger: HTMLElement) => void;
@@ -207,6 +209,7 @@
 <aside
 	class="inspector card preset-filled-surface-100-900"
 	aria-label="Form inspector"
+	inert={disabled}
 	bind:this={inspectorElement}
 >
 	{#if formType && draft}

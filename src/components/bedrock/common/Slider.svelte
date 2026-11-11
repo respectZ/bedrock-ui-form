@@ -13,15 +13,26 @@
 		HOVER: 'textures/ui/slider_background_hover.png'
 	};
 
-	type Props = Omit<SliderElement, 'type'>;
-	let { label, options }: Props = $props();
-	let srcImg = $derived(IMAGES.OFF);
-	let bgImg = $derived(BG_IMAGES.OFF);
-	let value = $derived(options?.defaultValue ?? 0);
+	type Props = Omit<SliderElement, 'type'> & {
+		value?: number;
+		onchange?: (value: number) => void;
+	};
+	let { label, minimumValue, maximumValue, options, value, onchange }: Props = $props();
+	let local = $state<{ initial: number; value: number }>();
+	const initial = $derived(options?.defaultValue ?? minimumValue);
+	const current = $derived(value ?? (local?.initial === initial ? local.value : initial));
+	let hovered = $state(false);
+	const srcImg = $derived(hovered ? IMAGES.HOVER : IMAGES.OFF);
+	const bgImg = $derived(hovered ? BG_IMAGES.HOVER : BG_IMAGES.OFF);
+	const position = $derived(
+		maximumValue > minimumValue
+			? Math.max(0, Math.min(1, (current - minimumValue) / (maximumValue - minimumValue)))
+			: 0
+	);
 </script>
 
 <div class="flex">
-	<Text text={`${label}: ${value}`} class="mb-1 flex-1 truncate text-left"></Text>
+	<Text text={`${label}: ${current}`} class="mb-1 flex-1 truncate text-left"></Text>
 	{#if options?.tooltip}
 		<Tooltip label={options.tooltip} />
 	{/if}
@@ -34,11 +45,25 @@
 		height="16px"
 		class="absolute top-1/2 -z-10 -translate-y-1/2"
 	/>
-	<button
-		type="button"
-		onmouseenter={() => (srcImg = IMAGES.HOVER)}
-		onmouseleave={() => (srcImg = IMAGES.OFF)}
-	>
+	<div aria-hidden="true" class="relative" style:left={`calc((100% - 25px) * ${position})`}>
 		<NineSlice src={srcImg} slice={2} scale={3} height="40px" width="25px" />
-	</button>
+	</div>
+	<input
+		type="range"
+		aria-label={label || 'Slider'}
+		min={minimumValue}
+		max={maximumValue}
+		step={options?.valueStep ?? 1}
+		value={current}
+		class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+		onmouseenter={() => (hovered = true)}
+		onmouseleave={() => (hovered = false)}
+		onfocus={() => (hovered = true)}
+		onblur={() => (hovered = false)}
+		oninput={(event) => {
+			const next = event.currentTarget.valueAsNumber;
+			local = { initial, value: next };
+			onchange?.(next);
+		}}
+	/>
 </div>

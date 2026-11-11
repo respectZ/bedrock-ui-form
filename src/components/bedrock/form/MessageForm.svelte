@@ -10,8 +10,18 @@
 		children?: Snippet;
 		button1?: string;
 		button2?: string;
+		onbutton1?: () => void;
+		onbutton2?: () => void;
 	};
-	let { title = '', body = '', children, button1 = 'Yes', button2 = 'No' }: Props = $props();
+	let {
+		title = '',
+		body = '',
+		children,
+		button1 = 'Yes',
+		button2 = 'No',
+		onbutton1,
+		onbutton2
+	}: Props = $props();
 </script>
 
 <div class="relative w-137.5">
@@ -19,12 +29,12 @@
 		<span>{title}</span>
 	</div>
 	<div class="form-buttons truncat bottom-4 flex w-full flex-col gap-y-2">
-		<LightButton height="88px" border>
+		<LightButton height="88px" border onclick={onbutton1}>
 			<div class="flex h-full items-center justify-center text-center">
 				<Text text={button1} class="line-clamp-2" />
 			</div>
 		</LightButton>
-		<LightButton height="88px" border>
+		<LightButton height="88px" border onclick={onbutton2}>
 			<div class="flex h-full items-center justify-center text-center">
 				<Text text={button2} class="line-clamp-2" />
 			</div>

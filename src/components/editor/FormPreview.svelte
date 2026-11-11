@@ -1,81 +1,197 @@
 <script lang="ts">
 	import { Eye } from '@lucide/svelte';
-	import Bedrock from '../bedrock';
-	import type { Form } from '#lib/model.ts';
-	import { messageForm, modalForm } from './mockup';
+	import { untrack } from 'svelte';
+	import type { ProjectPage } from '#lib/project.ts';
+	import {
+		transitionMinecraftNavigation,
+		type MinecraftNavigationAction,
+		type MinecraftNavigationState
+	} from '#lib/minecraft-navigation.ts';
+	import { validateSlider } from '#lib/slider-validation.ts';
+	import { dropdownChoices } from '#lib/form-options.ts';
+	import LiveForm from './LiveForm.svelte';
 	import EmptyState from './EmptyState.svelte';
 
 	let {
-		formType,
-		pageName,
-		hasTextures = true
+		selectedPage,
+		pages,
+		textures,
+		resetKey,
+		mode = $bindable<'edit' | 'preview'>('edit'),
+		onselect,
+		oneditpage
 	}: {
-		formType: Form['type'] | null;
-		pageName: string;
-		hasTextures?: boolean;
+		selectedPage: ProjectPage | null;
+		pages: readonly ProjectPage[];
+		textures: readonly { path: string; src: string }[];
+		resetKey: number;
+		mode: 'edit' | 'preview';
+		onselect: (id: number) => void;
+		oneditpage: (id: string) => void;
 	} = $props();
+	let navigation = $state<MinecraftNavigationState | null>(null);
+	let session = $state(0);
+	let notice = $state('');
+	let noticeIsError = $state(false);
+	let scope = $state<HTMLElement>()!;
+	let seenResetKey = -1;
+	let textureSources = $derived(new Map(textures.map((texture) => [texture.path, texture.src])));
+	let displayedPage = $derived(
+		mode === 'preview'
+			? (pages.find((page) => page.id === navigation?.pageId) ?? null)
+			: selectedPage
+	);
+	let pageIssue = $derived(displayedPage ? formIssue(displayedPage) : '');
+
+	$effect(() => {
+		if (resetKey === seenResetKey) return;
+		seenResetKey = resetKey;
+		untrack(() => {
+			mode = 'edit';
+			navigation = null;
+			notice = '';
+			session++;
+		});
+	});
+
+	function formIssue(page: ProjectPage) {
+		if (page.type === 'action') {
+			for (const element of page.draft.actionElements) {
+				if (element.type === 'button' && element.icon && !textureSources.get(element.icon))
+					return `Missing texture: ${element.name}`;
+			}
+		}
+		if (page.type === 'modal') {
+			for (const element of page.draft.modalElements) {
+				if (element.type === 'slider' && Object.values(validateSlider(element)).some(Boolean))
+					return `Invalid slider values: ${element.name}`;
+				if (element.type === 'dropdown') {
+					const choices = dropdownChoices(element.items);
+					if (
+						!choices.length ||
+						!choices.some((choice) => choice.index === element.options?.defaultValueIndex)
+					)
+						return `Choose a valid default option: ${element.name}`;
+				}
+			}
+		}
+		return '';
+	}
+
+	function beginPreview() {
+		if (!selectedPage || formIssue(selectedPage)) return;
+		mode = 'preview';
+		navigation = { pageId: selectedPage.id, history: [] };
+		notice = '';
+		noticeIsError = false;
+		session++;
+	}
+
+	function editPage() {
+		const id = displayedPage?.id;
+		mode = 'edit';
+		navigation = null;
+		notice = '';
+		session++;
+		if (id && id !== selectedPage?.id) oneditpage(id);
+	}
+
+	function activate(
+		action: MinecraftNavigationAction,
+		values?: Record<number, string | number | boolean>
+	) {
+		if (!navigation) return;
+		try {
+			const next = transitionMinecraftNavigation(navigation, action);
+			if (next && !pages.some((page) => page.id === next.pageId))
+				throw new Error('The target page does not exist.');
+			navigation = next;
+			notice = values
+				? `Submitted ${Object.keys(values).length} values${next ? '.' : '. Preview closed.'}`
+				: next
+					? ''
+					: 'Preview closed.';
+			noticeIsError = false;
+			session++;
+		} catch (error) {
+			notice = error instanceof Error ? error.message : 'The preview could not open this page.';
+			noticeIsError = true;
+		}
+	}
 </script>
+
+<svelte:window
+	onkeydown={(event) => {
+		if (
+			mode === 'preview' &&
+			event.key === 'Escape' &&
+			!event.defaultPrevented &&
+			event.target instanceof Node &&
+			scope?.contains(event.target)
+		) {
+			event.preventDefault();
+			navigation = null;
+			notice = 'Preview closed.';
+			session++;
+		}
+	}}
+/>
 
 <section
 	class="preview flex min-h-0 flex-1 flex-col overflow-hidden rounded-md"
 	aria-labelledby="preview-heading"
+	data-preview-mode={mode}
+	bind:this={scope}
 >
 	<div class="preview-toolbar">
 		<Eye size={17} />
 		<h2 id="preview-heading">Preview</h2>
-		{#if formType}
-			<span class="preview-page" title={pageName}>{pageName}</span>
-			<span class="preview-scale">100%</span>
-		{/if}
+		{#if selectedPage}<span class="preview-page" title={displayedPage?.name ?? selectedPage.name}
+				>{displayedPage?.name ?? selectedPage.name}</span
+			>{/if}
+		<div class="preview-controls">
+			<button type="button" class="preview-mode" aria-pressed={mode === 'edit'} onclick={editPage}
+				>Edit</button
+			>
+			<button
+				type="button"
+				class="preview-mode"
+				aria-pressed={mode === 'preview'}
+				aria-label={mode === 'preview' ? 'Restart preview' : 'Start preview'}
+				disabled={!selectedPage || (!!pageIssue && mode === 'edit')}
+				onclick={beginPreview}>Preview</button
+			>
+			{#if selectedPage}<span class="preview-scale">100%</span>{/if}
+		</div>
 	</div>
+	{#if notice && displayedPage && !pageIssue}<div
+			class="preview-notice"
+			role={noticeIsError ? 'alert' : 'status'}
+		>
+			{notice}
+		</div>{/if}
 	<div class="preview-canvas grid-bg">
-		{#if formType}
+		{#if displayedPage && !pageIssue}
 			<div class="preview-form">
-				{#if formType === 'message'}
-					<Bedrock.MessageForm
-						title={messageForm.title}
-						body={messageForm.body}
-						button1={messageForm.btn1}
-						button2={messageForm.btn2}
+				{#key `${displayedPage.id}:${session}:${mode}`}
+					<LiveForm
+						draft={displayedPage.draft}
+						{textureSources}
+						{mode}
+						{onselect}
+						onaction={activate}
 					/>
-				{:else if formType === 'modal'}
-					<Bedrock.LongForm title={modalForm.title}>
-						{#each modalForm.elements as element (element.type)}
-							{#if element.type === 'input'}
-								<Bedrock.TextInput {...element} />
-							{:else if element.type === 'dropdown'}
-								<Bedrock.Dropdown {...element} />
-							{:else if element.type === 'toggle'}
-								<Bedrock.Toggle {...element} />
-							{:else if element.type === 'slider'}
-								<Bedrock.Slider {...element} />
-							{/if}
-						{/each}
-						<Bedrock.LightButton>
-							<div class="flex h-full items-center justify-center text-center">
-								<Bedrock.Text text="Submit" class="line-clamp-2" />
-							</div>
-						</Bedrock.LightButton>
-					</Bedrock.LongForm>
-				{:else}
-					<Bedrock.LongForm title="Server menu" body="Choose a destination.">
-						<Bedrock.Header label="Destinations" />
-						<Bedrock.LightButton icon={hasTextures ? 'textures/amethyst_shard.png' : undefined}>
-							<div class="flex h-full items-center justify-center text-center">
-								<Bedrock.Text text="Crystal shop" class="line-clamp-2" />
-							</div>
-						</Bedrock.LightButton>
-						<Bedrock.LightButton>
-							<div class="flex h-full items-center justify-center text-center">
-								<Bedrock.Text text="Back to spawn" class="line-clamp-2" />
-							</div>
-						</Bedrock.LightButton>
-					</Bedrock.LongForm>
-				{/if}
+				{/key}
 			</div>
 		{:else}
-			<div class="preview-empty">
-				<EmptyState title="No page selected">
+			<div
+				class="preview-empty"
+				role={pageIssue ? 'alert' : mode === 'preview' ? 'status' : undefined}
+			>
+				<EmptyState
+					title={pageIssue ||
+						(mode === 'preview' ? notice || 'Preview closed.' : 'No page selected')}
+				>
 					{#snippet icon()}<Eye size={24} />{/snippet}
 				</EmptyState>
 			</div>
@@ -140,5 +256,36 @@
 			linear-gradient(to right, #73737320 1px, transparent 1px),
 			linear-gradient(to bottom, #73737320 1px, transparent 1px);
 		background-size: 20px 20px;
+	}
+	.preview-controls {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: auto;
+	}
+	.preview-mode {
+		padding: 4px 8px;
+		border-radius: 4px;
+		color: var(--color-surface-300);
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.preview-mode[aria-pressed='true'] {
+		background: var(--color-surface-700);
+		color: var(--color-surface-50);
+	}
+	.preview-mode:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.preview-mode:focus-visible {
+		outline: 2px solid var(--color-primary-400);
+		outline-offset: 2px;
+	}
+	.preview-notice {
+		padding: 8px 16px;
+		border-bottom: 1px solid var(--color-surface-700);
+		color: var(--color-surface-300);
+		font-size: 12px;
 	}
 </style>
