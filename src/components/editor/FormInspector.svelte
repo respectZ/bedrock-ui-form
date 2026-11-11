@@ -242,6 +242,21 @@
 						onvaluechange={(value) => (draft.body = value)}
 					/>
 				{/if}
+				{#if formType === 'modal'}
+					<PropertyField
+						label="Submit button text"
+						value={draft.submitLabel}
+						readonly={false}
+						onvaluechange={(value) => (draft.submitLabel = value)}
+					/>
+					<OnClickPicker
+						buttonLabel="Submit"
+						{pages}
+						bind:action={draft.submit.action}
+						bind:targetPage={draft.submit.targetPage}
+					/>
+					<ButtonNotes buttonLabel="Submit" bind:value={draft.submit.notes} />
+				{/if}
 			</div>
 		</section>
 

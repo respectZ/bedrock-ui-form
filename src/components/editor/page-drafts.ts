@@ -17,6 +17,8 @@ export type PageDraft = {
 	button2: MessageButtonDraft;
 	actionElements: ActionElementDraft[];
 	modalElements: ModalElementDraft[];
+	submitLabel: string;
+	submit: MessageButtonDraft;
 	selectedIndex: number;
 	nextElementId: number;
 };
@@ -79,6 +81,8 @@ export function createPageDraft(type: Form['type']): PageDraft {
 		button2: { text: messageForm.btn2, action: 'Back', targetPage: '', notes: '' },
 		actionElements,
 		modalElements,
+		submitLabel: 'Submit',
+		submit: { text: 'Submit', action: 'No action', targetPage: '', notes: '' },
 		selectedIndex: type === 'action' ? 1 : 0,
 		nextElementId
 	};

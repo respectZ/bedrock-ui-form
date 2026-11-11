@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
+	import { AppBar } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
 	import { onDestroy, tick } from 'svelte';
 	import FormPreview from '../components/editor/FormPreview.svelte';
@@ -13,6 +13,9 @@
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
 	import RemoveTextureDialog from '../components/editor/RemoveTextureDialog.svelte';
 	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
+	import FileMenu, { type FileAction } from '../components/editor/FileMenu.svelte';
+	import ExportDialog from '../components/editor/ExportDialog.svelte';
+	import type { ProjectIssue } from '#lib/project-issues.ts';
 	import { createProjectMetadata, type ProjectMetadata } from '#lib/project-metadata.ts';
 	import RenameTexturePopover, {
 		type TextureRename
@@ -20,7 +23,7 @@
 	import type { Form as FormData } from '#lib/model.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { textures } from '../components/editor/mockup';
-	import { Layers, Images, Plus, X, ChevronDown } from '@lucide/svelte';
+	import { Layers, Images, Plus, X } from '@lucide/svelte';
 
 	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
 	type EditorTexture = (typeof textures)[number];
@@ -80,6 +83,34 @@
 	let projectMetadata = $state(createProjectMetadata('Sample project', 'sample_ui'));
 	let projectDialog = $state<'create' | 'settings' | null>(null);
 	let projectReturnFocus = $state<HTMLElement | null>(null);
+	let exportDialogOpen = $state(false);
+	let exportReturnFocus = $state<HTMLElement | null>(null);
+	let exportIssues = $derived<ProjectIssue[]>(
+		projectMetadata.entryPageId
+			? []
+			: [
+					{
+						id: 'entry',
+						severity: 'error',
+						message: 'Choose an entry page in Project settings.',
+						field: 'Entry page'
+					}
+				]
+	);
+
+	async function handleFileAction(action: FileAction, trigger: HTMLElement) {
+		if (action === 'new') return openProjectDialog('create', trigger);
+		if (action === 'export') {
+			exportReturnFocus = trigger;
+			await tick();
+			exportDialogOpen = true;
+		}
+	}
+
+	function showExportIssue() {
+		exportDialogOpen = false;
+		openProjectDialog('settings', exportReturnFocus);
+	}
 
 	async function openProjectDialog(mode: 'create' | 'settings', trigger: HTMLElement | null) {
 		projectReturnFocus = trigger;
@@ -170,6 +201,8 @@
 				for (const element of entry.draft.actionElements) {
 					if (element.type === 'button' && linksToPage(element, id)) count += 1;
 				}
+			} else if (entry.type === 'modal') {
+				if (linksToPage(entry.draft.submit, id)) count += 1;
 			}
 		}
 		return count;
@@ -204,6 +237,8 @@
 				for (const element of entry.draft.actionElements) {
 					if (element.type === 'button') clearPageTarget(element, id);
 				}
+			} else if (entry.type === 'modal') {
+				clearPageTarget(entry.draft.submit, id);
 			}
 		}
 		if (wasSelected) {
@@ -328,28 +363,7 @@
 	<AppBar class="editor-appbar">
 		<AppBar.Toolbar class="editor-toolbar flex items-center justify-start gap-2">
 			<AppBar.Headline class="mr-5 text-xl font-bold">bedrock-ui-form</AppBar.Headline>
-			<Menu>
-				<Menu.Trigger class="file-menu-trigger btn w-fit"
-					>File <ChevronDown size={14} /></Menu.Trigger
-				>
-				<Portal>
-					<Menu.Positioner>
-						<Menu.Content>
-							<Menu.Item
-								value="new"
-								onclick={() =>
-									openProjectDialog(
-										'create',
-										document.querySelector<HTMLElement>('.file-menu-trigger')
-									)}>New project</Menu.Item
-							>
-							<Menu.Item value="open">Open</Menu.Item>
-							<Menu.Separator />
-							<Menu.Item value="export">Export as .mcaddon</Menu.Item>
-						</Menu.Content>
-					</Menu.Positioner>
-				</Portal>
-			</Menu>
+			<FileMenu status="Unsaved changes" onaction={handleFileAction} />
 			<button
 				type="button"
 				class="btn"
@@ -471,6 +485,17 @@
 			returnFocusTo={projectReturnFocus}
 			onclose={() => (projectDialog = null)}
 			onconfirm={applyProjectMetadata}
+		/>
+	{/if}
+	{#if exportDialogOpen}
+		<ExportDialog
+			metadata={projectMetadata}
+			pageCount={pages.length}
+			textureCount={availableTextures.length}
+			issues={exportIssues}
+			returnFocusTo={exportReturnFocus}
+			onclose={() => (exportDialogOpen = false)}
+			onissue={showExportIssue}
 		/>
 	{/if}
 	<ImportTextureDialog
