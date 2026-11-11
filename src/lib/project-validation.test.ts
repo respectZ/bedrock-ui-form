@@ -325,3 +325,22 @@ test('an imported blank page name is actionable without changing native form con
 		[['entry', 'Page name', false]]
 	);
 });
+
+test('namespace identifiers reject line terminators before export or launch', () => {
+	for (const namespace of ['valid\n', 'valid\r\n', 'valid\u2028', 'minecraft', 'Upper', '1bad']) {
+		const value = project();
+		value.metadata.namespace = namespace;
+		assert.ok(
+			errors(value).some((issue) => issue.field === 'Namespace'),
+			JSON.stringify(namespace)
+		);
+	}
+	for (const namespace of ['a', 'my_ui', 'ui_123']) {
+		const value = project();
+		value.metadata.namespace = namespace;
+		assert.equal(
+			errors(value).some((issue) => issue.field === 'Namespace'),
+			false
+		);
+	}
+});
