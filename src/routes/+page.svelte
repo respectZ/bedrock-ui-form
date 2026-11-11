@@ -11,6 +11,7 @@
 		type TextureImport
 	} from '../components/editor/ImportTextureDialog.svelte';
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
+	import RemoveTextureDialog from '../components/editor/RemoveTextureDialog.svelte';
 	import RenameTexturePopover, {
 		type TextureRename
 	} from '../components/editor/RenameTexturePopover.svelte';
@@ -57,6 +58,12 @@
 	let deleteReturnFocus = $state<HTMLElement | null>(null);
 	let deleteLinkCount = $derived(
 		deleteDialogOpen && pageToDelete ? countPageLinks(pageToDelete.id) : 0
+	);
+	let removeTextureDialogOpen = $state(false);
+	let textureToRemove = $state<EditorTexture | null>(null);
+	let removeTextureReturnFocus = $state<HTMLElement | null>(null);
+	let textureAssignmentCount = $derived(
+		removeTextureDialogOpen && textureToRemove ? countTextureAssignments(textureToRemove.path) : 0
 	);
 	let activePage = $derived.by(() => {
 		const id =
@@ -234,6 +241,53 @@
 			.querySelectorAll<HTMLButtonElement>('.rename-texture-trigger')
 			[index]?.focus({ preventScroll: true });
 	}
+
+	function countTextureAssignments(path: string) {
+		let count = 0;
+		for (const entry of pages) {
+			if (entry.type !== 'action') continue;
+			for (const element of entry.draft.actionElements) {
+				if (element.type === 'button' && element.icon === path) count += 1;
+			}
+		}
+		return count;
+	}
+
+	function openTextureRemoval(texture: EditorTexture, trigger: HTMLElement) {
+		textureToRemove = texture;
+		removeTextureReturnFocus = trigger;
+		removeTextureDialogOpen = true;
+	}
+
+	async function confirmTextureRemoval() {
+		if (!textureToRemove) return;
+		const path = textureToRemove.path;
+		const index = availableTextures.findIndex((texture) => texture.path === path);
+		if (index < 0) return;
+
+		prepareLocalTextures();
+		const [removed] = localTextures.splice(index, 1);
+		for (const entry of pages) {
+			if (entry.type !== 'action') continue;
+			for (const element of entry.draft.actionElements) {
+				if (element.type === 'button' && element.icon === path) element.icon = undefined;
+			}
+		}
+
+		await tick();
+		const urlIndex = importedTextureUrls.indexOf(removed.src);
+		if (urlIndex >= 0) {
+			URL.revokeObjectURL(removed.src);
+			importedTextureUrls.splice(urlIndex, 1);
+		}
+		const controls = textureList.querySelectorAll<HTMLButtonElement>('.remove-texture-trigger');
+		removeTextureReturnFocus =
+			controls[Math.min(index, controls.length - 1)] ??
+			textureList.parentElement?.querySelector<HTMLButtonElement>('[aria-label="Add texture"]') ??
+			null;
+		removeTextureReturnFocus?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		removeTextureDialogOpen = false;
+	}
 </script>
 
 <svelte:head>
@@ -328,10 +382,13 @@
 								/>
 								<button
 									type="button"
-									class="small-icon hover:preset-tonal"
+									class="small-icon remove-texture-trigger hover:preset-tonal"
 									aria-label={`Remove ${texture.name}`}
-									title={`Remove ${texture.name}`}><X size={14} /></button
+									title={`Remove ${texture.name}`}
+									onclick={(event) => openTextureRemoval(texture, event.currentTarget)}
 								>
+									<X size={14} />
+								</button>
 							</div>
 						</div>
 					{:else}
@@ -374,6 +431,13 @@
 		linkCount={deleteLinkCount}
 		returnFocusTo={deleteReturnFocus}
 		onconfirm={confirmPageDeletion}
+	/>
+	<RemoveTextureDialog
+		bind:open={removeTextureDialogOpen}
+		textureName={textureToRemove?.name ?? ''}
+		assignmentCount={textureAssignmentCount}
+		returnFocusTo={removeTextureReturnFocus}
+		onconfirm={confirmTextureRemoval}
 	/>
 </div>
 
