@@ -19,7 +19,7 @@
 	import EmptyState from './EmptyState.svelte';
 	import OnClickPicker from './OnClickPicker.svelte';
 	import ButtonNotes from './ButtonNotes.svelte';
-	import type { Form } from '#lib/model.ts';
+	import type { DropdownElement, Form } from '#lib/model.ts';
 	import { messageForm, modalForm, pageOptions, textures as sampleTextures } from './mockup';
 	import {
 		createActionElement,
@@ -86,6 +86,32 @@
 	let selectedActionIndex = $state(1);
 	let selectedActionElement = $derived(actionElements[selectedActionIndex]);
 	let activeElement = $derived(formType === 'modal' ? selectedElement : selectedActionElement);
+
+	function updateDropdownOptions(element: DropdownElement, text: string) {
+		const previousIndex = element.options?.defaultValueIndex;
+		const selectedItem = previousIndex === undefined ? undefined : element.items[previousIndex];
+		let occurrence = 0;
+		for (let index = 0; index < (previousIndex ?? 0); index++) {
+			if (element.items[index] === selectedItem) occurrence += 1;
+		}
+
+		element.items = text === '' ? [] : text.split('\n');
+		if (!element.options || previousIndex === undefined) return;
+
+		// Keep duplicate labels distinct by their occurrence, rather than their old line index.
+		let nextIndex: number | undefined;
+		if (selectedItem?.trim()) {
+			for (let index = 0; index < element.items.length; index++) {
+				if (element.items[index] !== selectedItem) continue;
+				if (occurrence === 0) {
+					nextIndex = index;
+					break;
+				}
+				occurrence -= 1;
+			}
+		}
+		element.options.defaultValueIndex = nextIndex;
+	}
 
 	function availableName(base: string, elements: readonly { name: string }[]) {
 		let candidate = base;
@@ -351,27 +377,35 @@
 											element.options.defaultValue = value;
 										}}
 									/>
-									<PropertyField
-										label="Tooltip"
-										value={element.options?.tooltip ?? ''}
-										multiline
-										readonly={false}
-										onvaluechange={(value) => {
-											element.options ??= {};
-											element.options.tooltip = value;
-										}}
-									/>
 								{:else if element.type === 'dropdown'}
 									<PropertyField
 										label="Options"
 										value={element.items.join('\n')}
 										multiline
 										rows={3}
+										readonly={false}
+										onvaluechange={(value) => updateDropdownOptions(element, value)}
 									/>
-									<PropertyField
-										label="Default option"
-										value={element.items[element.options?.defaultValueIndex ?? 0] ?? ''}
-									/>
+									<label class="dropdown-default">
+										<span>Default option</span>
+										<select
+											class="select"
+											bind:value={
+												() => element.options?.defaultValueIndex ?? '',
+												(value) => {
+													element.options ??= {};
+													element.options.defaultValueIndex = value === '' ? undefined : value;
+												}
+											}
+										>
+											<option value="" disabled>Select a default</option>
+											{#each element.items as item, index (index)}
+												{#if item.trim()}
+													<option value={index}>{item}</option>
+												{/if}
+											{/each}
+										</select>
+									</label>
 								{:else if element.type === 'toggle'}
 									<PropertyField
 										label="Default value"
@@ -390,7 +424,18 @@
 										<PropertyField label="Step" value={element.options?.valueStep ?? 1} />
 									</div>
 								{/if}
-								{#if element.type === 'dropdown' || element.type === 'toggle' || element.type === 'slider'}
+								{#if element.type === 'input' || element.type === 'dropdown'}
+									<PropertyField
+										label="Tooltip"
+										value={element.options?.tooltip ?? ''}
+										multiline
+										readonly={false}
+										onvaluechange={(value) => {
+											element.options ??= {};
+											element.options.tooltip = value;
+										}}
+									/>
+								{:else if element.type === 'toggle' || element.type === 'slider'}
 									<PropertyField label="Tooltip" value={element.options?.tooltip ?? ''} multiline />
 								{/if}
 							</div>
@@ -466,6 +511,32 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
+	}
+	.dropdown-default {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 7px;
+		font-size: 12px;
+	}
+	.dropdown-default > span {
+		color: var(--color-surface-300);
+	}
+	.dropdown-default select {
+		width: 100%;
+		min-width: 0;
+		border: 1px solid var(--color-surface-700);
+		border-radius: 5px;
+		padding: 8px 30px 8px 10px;
+		background: var(--color-surface-950);
+		font: inherit;
+		line-height: 1.5;
+		text-overflow: ellipsis;
+		cursor: pointer;
+	}
+	.dropdown-default select:focus-visible {
+		outline: 2px solid var(--color-primary-400);
+		outline-offset: 2px;
 	}
 	.property-pair {
 		display: grid;
