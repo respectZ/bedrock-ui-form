@@ -8,6 +8,7 @@
 	import EmptyState from '../components/editor/EmptyState.svelte';
 	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
+	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { textures } from '../components/editor/mockup';
 	import {
 		Layers,
@@ -21,13 +22,13 @@
 		ChevronDown
 	} from '@lucide/svelte';
 
-	type EditorPage = { id: string; name: string; type: FormData['type'] };
+	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
 
-	const samplePages: EditorPage[] = [
-		{ id: 'action', name: 'ActionForm 1', type: 'action' },
-		{ id: 'modal', name: 'ModalForm 2', type: 'modal' },
-		{ id: 'message', name: 'MessageForm 3', type: 'message' }
-	];
+	const samplePages = $state<EditorPage[]>([
+		{ id: 'action', name: 'ActionForm 1', type: 'action', draft: createPageDraft('action') },
+		{ id: 'modal', name: 'ModalForm 2', type: 'modal', draft: createPageDraft('modal') },
+		{ id: 'message', name: 'MessageForm 3', type: 'message', draft: createPageDraft('message') }
+	]);
 	const emptyPages: EditorPage[] = [];
 	const pageIcons = { action: Form, modal: Settings2, message: Info };
 	const emptyTextures: typeof textures = [];
@@ -63,8 +64,8 @@
 		selectedScene = scene;
 	}
 
-	async function createPage(draft: Omit<EditorPage, 'id'>) {
-		const entry = { ...draft, id: `page-${pages.length + 1}` };
+	async function createPage(page: Pick<EditorPage, 'name' | 'type'>) {
+		const entry = { ...page, id: `page-${pages.length + 1}`, draft: createPageDraft(page.type) };
 		if (localPagesScene !== scene) {
 			localPages = [...pages];
 			localPagesScene = scene;
@@ -203,7 +204,12 @@
 				hasTextures={availableTextures.length > 0}
 			/>
 			<FormInspector
-				formType={activeForm}
+				bind:draft={
+					() => activePage?.draft ?? null,
+					(value) => {
+						if (activePage && value) activePage.draft = value;
+					}
+				}
 				pages={pageOptions}
 				textures={availableTextures}
 				onImportTexture={openTextureImport}

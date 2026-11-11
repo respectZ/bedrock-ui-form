@@ -21,87 +21,33 @@
 	import EmptyState from './EmptyState.svelte';
 	import OnClickPicker from './OnClickPicker.svelte';
 	import ButtonNotes from './ButtonNotes.svelte';
-	import type { DropdownElement, Form } from '#lib/model.ts';
-	import { messageForm, modalForm, textures as sampleTextures } from './mockup';
+	import type { DropdownElement } from '#lib/model.ts';
+	import { textures as sampleTextures } from './mockup';
+	import type { PageDraft } from './page-drafts';
 	import {
 		createActionElement,
 		createModalElement,
 		elementLabels,
-		type ActionElementDraft,
-		type ModalElementDraft,
 		type ElementType
 	} from './element-drafts';
 
 	let {
-		formType,
+		draft = $bindable(null),
 		pages,
 		textures = sampleTextures,
 		onImportTexture
 	}: {
-		formType: Form['type'] | null;
+		draft: PageDraft | null;
 		pages: readonly { value: string; label: string }[];
 		textures?: typeof sampleTextures;
 		onImportTexture: (trigger: HTMLElement) => void;
 	} = $props();
-	let nextElementId = 0;
 	let inspectorElement: HTMLElement;
-	let formDrafts = $state({
-		action: { title: 'Server menu', body: 'Choose a destination.' },
-		modal: { title: modalForm.title },
-		message: {
-			title: messageForm.title,
-			body: messageForm.body,
-			btn1: messageForm.btn1,
-			btn2: messageForm.btn2
-		}
-	});
-	let modalElements = $state<ModalElementDraft[]>(
-		modalForm.elements.map((element) => {
-			const draft = {
-				...structuredClone(element),
-				id: nextElementId++,
-				name: element.label
-			};
-			if (draft.type !== 'slider') return draft;
-			return {
-				...draft,
-				minimumValue: String(draft.minimumValue),
-				maximumValue: String(draft.maximumValue),
-				options: {
-					defaultValue: String(draft.options?.defaultValue ?? draft.minimumValue),
-					valueStep: String(draft.options?.valueStep ?? 1),
-					tooltip: draft.options?.tooltip ?? ''
-				}
-			};
-		})
-	);
-	let selectedIndex = $state(0);
-	let selectedElement = $derived(modalElements[selectedIndex]);
-
-	let actionElements = $state<ActionElementDraft[]>([
-		{ id: nextElementId++, name: 'Destinations', type: 'header', label: 'Destinations' },
-		{
-			id: nextElementId++,
-			name: 'Crystal shop',
-			type: 'button',
-			label: 'Crystal shop',
-			icon: 'textures/items/amethyst_shard.png',
-			action: 'Back',
-			targetPage: '',
-			notes: ''
-		},
-		{
-			id: nextElementId++,
-			name: 'Back to spawn',
-			type: 'button',
-			label: 'Back to spawn',
-			action: 'Back',
-			targetPage: '',
-			notes: ''
-		}
-	]);
-	let selectedActionIndex = $state(1);
-	let selectedActionElement = $derived(actionElements[selectedActionIndex]);
+	let formType = $derived(draft?.type ?? null);
+	let modalElements = $derived(draft?.modalElements ?? []);
+	let actionElements = $derived(draft?.actionElements ?? []);
+	let selectedElement = $derived(draft ? modalElements[draft.selectedIndex] : undefined);
+	let selectedActionElement = $derived(draft ? actionElements[draft.selectedIndex] : undefined);
 	let activeElement = $derived(formType === 'modal' ? selectedElement : selectedActionElement);
 
 	function updateDropdownOptions(element: DropdownElement, text: string) {
@@ -148,17 +94,18 @@
 	}
 
 	async function addElement(type: ElementType) {
+		if (!draft) return;
 		if (
 			formType === 'action' &&
 			(type === 'button' || type === 'label' || type === 'header' || type === 'divider')
 		) {
 			const name = availableName(elementLabels[type], actionElements);
-			actionElements.push(createActionElement(type, nextElementId++, name));
-			selectedActionIndex = actionElements.length - 1;
+			actionElements.push(createActionElement(type, draft.nextElementId++, name));
+			draft.selectedIndex = actionElements.length - 1;
 		} else if (formType === 'modal' && type !== 'button') {
 			const name = availableName(elementLabels[type], modalElements);
-			modalElements.push(createModalElement(type, nextElementId++, name));
-			selectedIndex = modalElements.length - 1;
+			modalElements.push(createModalElement(type, draft.nextElementId++, name));
+			draft.selectedIndex = modalElements.length - 1;
 		} else {
 			return;
 		}
@@ -169,40 +116,42 @@
 	}
 
 	async function duplicateElement(index: number) {
+		if (!draft) return;
 		if (formType === 'modal') {
 			const copy = $state.snapshot(modalElements[index]);
-			copy.id = nextElementId++;
+			copy.id = draft.nextElementId++;
 			copy.name = availableName(`${copy.name} copy`, modalElements);
 			modalElements.splice(index + 1, 0, copy);
-			selectedIndex = index + 1;
+			draft.selectedIndex = index + 1;
 		} else if (formType === 'action') {
 			const copy = $state.snapshot(actionElements[index]);
-			copy.id = nextElementId++;
+			copy.id = draft.nextElementId++;
 			copy.name = availableName(`${copy.name} copy`, actionElements);
 			actionElements.splice(index + 1, 0, copy);
-			selectedActionIndex = index + 1;
+			draft.selectedIndex = index + 1;
 		}
 		await focusSelection();
 	}
 
 	async function deleteElement(index: number) {
+		if (!draft) return;
 		if (formType === 'modal') {
 			modalElements.splice(index, 1);
-			if (index < selectedIndex) selectedIndex -= 1;
-			else if (index === selectedIndex) selectedIndex = Math.min(index, modalElements.length - 1);
+			if (index < draft.selectedIndex) draft.selectedIndex -= 1;
+			else if (index === draft.selectedIndex)
+				draft.selectedIndex = Math.min(index, modalElements.length - 1);
 		} else if (formType === 'action') {
 			actionElements.splice(index, 1);
-			if (index < selectedActionIndex) selectedActionIndex -= 1;
-			else if (index === selectedActionIndex) {
-				selectedActionIndex = Math.min(index, actionElements.length - 1);
+			if (index < draft.selectedIndex) draft.selectedIndex -= 1;
+			else if (index === draft.selectedIndex) {
+				draft.selectedIndex = Math.min(index, actionElements.length - 1);
 			}
 		}
 		await focusSelection();
 	}
 
 	function selectElement(index: number) {
-		if (formType === 'modal') selectedIndex = index;
-		else selectedActionIndex = index;
+		if (draft) draft.selectedIndex = index;
 	}
 
 	function moveInList<T extends { id: number }>(
@@ -218,10 +167,11 @@
 	}
 
 	function reorderElements(from: number, to: number) {
+		if (!draft) return;
 		if (formType === 'modal') {
-			selectedIndex = moveInList(modalElements, from, to, selectedIndex);
+			draft.selectedIndex = moveInList(modalElements, from, to, draft.selectedIndex);
 		} else if (formType === 'action') {
-			selectedActionIndex = moveInList(actionElements, from, to, selectedActionIndex);
+			draft.selectedIndex = moveInList(actionElements, from, to, draft.selectedIndex);
 		}
 	}
 
@@ -258,8 +208,7 @@
 	aria-label="Form inspector"
 	bind:this={inspectorElement}
 >
-	{#if formType}
-		{@const formDraft = formDrafts[formType]}
+	{#if formType && draft}
 		<section class="inspector-section" aria-labelledby="form-heading">
 			<div class="section-heading">
 				<Settings2 size={18} />
@@ -271,26 +220,26 @@
 			<div class="property-fields">
 				<PropertyField
 					label="Title"
-					value={formDraft.title}
+					value={draft.title}
 					readonly={false}
-					onvaluechange={(value) => (formDraft.title = value)}
+					onvaluechange={(value) => (draft.title = value)}
 				/>
 				{#if formType === 'action'}
 					<PropertyField
 						label="Body"
-						value={formDrafts.action.body}
+						value={draft.body}
 						multiline
 						readonly={false}
-						onvaluechange={(value) => (formDrafts.action.body = value)}
+						onvaluechange={(value) => (draft.body = value)}
 					/>
 				{:else if formType === 'message'}
 					<PropertyField
 						label="Body"
-						value={formDrafts.message.body}
+						value={draft.body}
 						multiline
 						rows={4}
 						readonly={false}
-						onvaluechange={(value) => (formDrafts.message.body = value)}
+						onvaluechange={(value) => (draft.body = value)}
 					/>
 				{/if}
 			</div>
@@ -306,20 +255,30 @@
 				<div class="property-fields">
 					<PropertyField
 						label="Button 1 text"
-						value={formDrafts.message.btn1}
+						value={draft.button1.text}
 						readonly={false}
-						onvaluechange={(value) => (formDrafts.message.btn1 = value)}
+						onvaluechange={(value) => (draft.button1.text = value)}
 					/>
-					<OnClickPicker buttonLabel="Button 1" {pages} />
-					<ButtonNotes buttonLabel="Button 1" />
+					<OnClickPicker
+						buttonLabel="Button 1"
+						{pages}
+						bind:action={draft.button1.action}
+						bind:targetPage={draft.button1.targetPage}
+					/>
+					<ButtonNotes buttonLabel="Button 1" bind:value={draft.button1.notes} />
 					<PropertyField
 						label="Button 2 text"
-						value={formDrafts.message.btn2}
+						value={draft.button2.text}
 						readonly={false}
-						onvaluechange={(value) => (formDrafts.message.btn2 = value)}
+						onvaluechange={(value) => (draft.button2.text = value)}
 					/>
-					<OnClickPicker buttonLabel="Button 2" {pages} />
-					<ButtonNotes buttonLabel="Button 2" />
+					<OnClickPicker
+						buttonLabel="Button 2"
+						{pages}
+						bind:action={draft.button2.action}
+						bind:targetPage={draft.button2.targetPage}
+					/>
+					<ButtonNotes buttonLabel="Button 2" bind:value={draft.button2.notes} />
 				</div>
 			</section>
 		{:else}
