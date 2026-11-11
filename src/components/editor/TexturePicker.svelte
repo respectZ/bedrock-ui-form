@@ -11,12 +11,12 @@
 	type Props = {
 		textures: readonly TextureOption[];
 		selectedPath?: string;
+		onselect: (path: string | undefined) => void;
 		onImportTexture: (trigger: HTMLElement) => void;
 	};
 
-	let { textures, selectedPath, onImportTexture }: Props = $props();
+	let { textures, selectedPath, onselect, onImportTexture }: Props = $props();
 	const id = $props.id();
-	let draftPath = $state<string>();
 	let choicesElement: HTMLDivElement;
 	let selectedTexture = $derived(textures.find((texture) => texture.path === selectedPath));
 	let open = $state(false);
@@ -35,7 +35,6 @@
 		{open}
 		onOpenChange={(details) => {
 			open = details.open;
-			if (open) draftPath = selectedTexture?.path;
 		}}
 		initialFocusEl={() =>
 			choicesElement?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? null}
@@ -64,13 +63,13 @@
 							<button
 								type="button"
 								class="no-icon choice"
-								class:selected={!draftPath}
-								aria-pressed={!draftPath}
-								onclick={() => (draftPath = undefined)}
+								class:selected={!selectedTexture}
+								aria-pressed={!selectedTexture}
+								onclick={() => onselect(undefined)}
 							>
 								<ImageOff size={17} />
 								<span>No icon</span>
-								{#if !draftPath}<Check size={15} />{/if}
+								{#if !selectedTexture}<Check size={15} />{/if}
 							</button>
 							{#if textures.length > 0}
 								<div class="texture-grid">
@@ -78,14 +77,14 @@
 										<button
 											type="button"
 											class="texture-tile choice"
-											class:selected={draftPath === texture.path}
-											aria-pressed={draftPath === texture.path}
+											class:selected={selectedPath === texture.path}
+											aria-pressed={selectedPath === texture.path}
 											title={texture.path}
-											onclick={() => (draftPath = texture.path)}
+											onclick={() => onselect(texture.path)}
 										>
 											<div class="tile-preview">
 												<img src={texture.src} alt="" width="40" height="40" />
-												{#if draftPath === texture.path}
+												{#if selectedPath === texture.path}
 													<span class="selection-check"><Check size={14} /></span>
 												{/if}
 											</div>

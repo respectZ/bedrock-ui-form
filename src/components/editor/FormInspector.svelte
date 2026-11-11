@@ -329,7 +329,12 @@
 									}}
 								/>
 								{#if element.type === 'button'}
-									<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
+									<TexturePicker
+										{textures}
+										selectedPath={element.icon}
+										onselect={(path) => (element.icon = path)}
+										{onImportTexture}
+									/>
 									<OnClickPicker
 										buttonLabel={element.name}
 										{pages}
