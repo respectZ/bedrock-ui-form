@@ -5,26 +5,14 @@
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
-	import RenamePagePopover from '../components/editor/RenamePagePopover.svelte';
+	import PageList from '../components/editor/PageList.svelte';
 	import EmptyState from '../components/editor/EmptyState.svelte';
 	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { textures } from '../components/editor/mockup';
-	import {
-		Layers,
-		Images,
-		Plus,
-		Form,
-		Settings2,
-		Info,
-		X,
-		PenLine,
-		Copy,
-		Trash2,
-		ChevronDown
-	} from '@lucide/svelte';
+	import { Layers, Images, Plus, X, PenLine, ChevronDown } from '@lucide/svelte';
 
 	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
 	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
@@ -35,17 +23,15 @@
 		{ id: 'message', name: 'MessageForm 3', type: 'message', draft: createPageDraft('message') }
 	]);
 	const emptyPages: EditorPage[] = [];
-	const pageIcons = { action: Form, modal: Settings2, message: Info };
 	const emptyTextures: typeof textures = [];
 	let scene = $derived(page.url.searchParams.get('mockup'));
 	let localPages = $state<EditorPage[]>([]);
 	let localPagesScene = $state<string | null>();
 	let nextPageId = 1;
-	let pageList: HTMLDivElement;
+	let pageList = $state<HTMLDivElement>()!;
 	let pages = $derived(
 		localPagesScene === scene ? localPages : scene === 'empty' ? emptyPages : samplePages
 	);
-	let hasPages = $derived(pages.length > 0);
 	let pageOptions = $derived(pages.map(({ id, name }) => ({ value: id, label: name })));
 	let availableTextures = $derived(
 		scene === 'empty' || scene === 'empty-textures' ? emptyTextures : textures
@@ -82,6 +68,12 @@
 			nextPageId = localPages.length + 1;
 			localPagesScene = scene;
 		}
+	}
+
+	function reorderPages(from: number, to: number) {
+		prepareLocalPages();
+		const [moved] = localPages.splice(from, 1);
+		localPages.splice(to, 0, moved);
 	}
 
 	async function insertPage(entry: Omit<EditorPage, 'id'>, index = pages.length) {
@@ -226,52 +218,16 @@
 					<span class="count">{pages.length}</span>
 					<AddPagePopover pageNumber={pages.length + 1} onadd={createPage} />
 				</div>
-				<div class="resource-list" class:empty-resource={!hasPages} bind:this={pageList}>
-					{#each pages as editorPage (editorPage.id)}
-						{@const PageIcon = pageIcons[editorPage.type]}
-						<div
-							class={activePage?.id === editorPage.id
-								? 'page-row-shell preset-filled-brand'
-								: 'page-row-shell hover:preset-tonal'}
-						>
-							<button
-								type="button"
-								class="page-row"
-								aria-current={activePage?.id === editorPage.id ? 'page' : undefined}
-								onclick={() => selectPage(editorPage.id)}
-							>
-								<PageIcon size={19} class="shrink-0" />
-								<span title={editorPage.name}>{editorPage.name}</span>
-							</button>
-							<button
-								type="button"
-								class="page-action hover:preset-tonal"
-								aria-label={`Duplicate ${editorPage.name}`}
-								title={`Duplicate ${editorPage.name}`}
-								onclick={() => duplicatePage(editorPage)}
-							>
-								<Copy size={14} />
-							</button>
-							<RenamePagePopover
-								name={editorPage.name}
-								onrename={(name) => (editorPage.name = name)}
-							/>
-							<button
-								type="button"
-								class="page-action delete-page hover:preset-tonal"
-								aria-label={`Delete ${editorPage.name}`}
-								title={`Delete ${editorPage.name}`}
-								onclick={(event) => openPageDeletion(editorPage, event.currentTarget)}
-							>
-								<Trash2 size={14} />
-							</button>
-						</div>
-					{:else}
-						<EmptyState title="No pages yet">
-							{#snippet icon()}<Layers size={24} />{/snippet}
-						</EmptyState>
-					{/each}
-				</div>
+				<PageList
+					{pages}
+					selectedId={activePage?.id}
+					bind:listElement={pageList}
+					onselect={(index) => selectPage(pages[index].id)}
+					onduplicate={(index) => duplicatePage(pages[index])}
+					onrename={(index, name) => (pages[index].name = name)}
+					ondelete={(index, trigger) => openPageDeletion(pages[index], trigger)}
+					onreorder={reorderPages}
+				/>
 			</section>
 
 			<section
@@ -420,42 +376,6 @@
 		flex: 1;
 		justify-content: center;
 		padding: 0;
-	}
-	.page-row-shell {
-		display: flex;
-		align-items: center;
-		border-radius: 5px;
-		padding-right: 4px;
-	}
-	.page-row {
-		display: flex;
-		min-width: 0;
-		min-height: 40px;
-		align-items: center;
-		flex: 1;
-		gap: 10px;
-		border-radius: 5px;
-		padding: 9px 10px;
-		text-align: left;
-	}
-	.page-row span {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.page-action {
-		display: grid;
-		width: 30px;
-		height: 30px;
-		flex-shrink: 0;
-		place-items: center;
-		border-radius: 4px;
-		padding: 0;
-	}
-	.delete-page:hover,
-	.delete-page:focus-visible {
-		background: var(--color-surface-950);
-		color: var(--color-error-400);
 	}
 	.texture-row {
 		display: flex;
