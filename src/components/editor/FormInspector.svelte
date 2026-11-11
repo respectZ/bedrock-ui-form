@@ -15,6 +15,7 @@
 	import ElementList from './ElementList.svelte';
 	import PropertyField from './PropertyField.svelte';
 	import PropertySwitch from './PropertySwitch.svelte';
+	import SliderProperties from './SliderProperties.svelte';
 	import AddElementMenu from './AddElementMenu.svelte';
 	import TexturePicker from './TexturePicker.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -53,11 +54,24 @@
 		}
 	});
 	let modalElements = $state<ModalElementDraft[]>(
-		modalForm.elements.map((element) => ({
-			...structuredClone(element),
-			id: nextElementId++,
-			name: element.label
-		}))
+		modalForm.elements.map((element) => {
+			const draft = {
+				...structuredClone(element),
+				id: nextElementId++,
+				name: element.label
+			};
+			if (draft.type !== 'slider') return draft;
+			return {
+				...draft,
+				minimumValue: String(draft.minimumValue),
+				maximumValue: String(draft.maximumValue),
+				options: {
+					defaultValue: String(draft.options?.defaultValue ?? draft.minimumValue),
+					valueStep: String(draft.options?.valueStep ?? 1),
+					tooltip: draft.options?.tooltip ?? ''
+				}
+			};
+		})
 	);
 	let selectedIndex = $state(0);
 	let selectedElement = $derived(modalElements[selectedIndex]);
@@ -417,17 +431,14 @@
 										}}
 									/>
 								{:else if element.type === 'slider'}
-									<div class="property-pair">
-										<PropertyField label="Minimum" value={element.minimumValue} />
-										<PropertyField label="Maximum" value={element.maximumValue} />
-									</div>
-									<div class="property-pair">
-										<PropertyField
-											label="Default value"
-											value={element.options?.defaultValue ?? element.minimumValue}
-										/>
-										<PropertyField label="Step" value={element.options?.valueStep ?? 1} />
-									</div>
+									<SliderProperties
+										{element}
+										onvaluechange={(field, value) => {
+											if (field === 'minimumValue' || field === 'maximumValue')
+												element[field] = value;
+											else element.options[field] = value;
+										}}
+									/>
 								{/if}
 								{#if element.type === 'input' || element.type === 'dropdown' || element.type === 'toggle'}
 									<PropertyField
@@ -440,8 +451,6 @@
 											element.options.tooltip = value;
 										}}
 									/>
-								{:else if element.type === 'slider'}
-									<PropertyField label="Tooltip" value={element.options?.tooltip ?? ''} multiline />
 								{/if}
 							</div>
 						{/if}
@@ -542,11 +551,6 @@
 	.dropdown-default select:focus-visible {
 		outline: 2px solid var(--color-primary-400);
 		outline-offset: 2px;
-	}
-	.property-pair {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 12px;
 	}
 	@media (max-width: 1399px) {
 		.inspector {

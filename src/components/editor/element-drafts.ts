@@ -1,4 +1,4 @@
-import type { ActionFormData, ButtonElement, FormElement } from '#lib/model.ts';
+import type { ActionFormData, ButtonElement, FormElement, SliderElement } from '#lib/model.ts';
 
 type ElementIdentity = { id: number; name: string };
 type DecorativeElement = Exclude<ActionFormData['elements'][number], ButtonElement>;
@@ -8,8 +8,22 @@ type ButtonDraft = ButtonElement & {
 	notes: string;
 };
 
+export type SliderElementDraft = Omit<
+	SliderElement,
+	'minimumValue' | 'maximumValue' | 'options'
+> & {
+	minimumValue: string;
+	maximumValue: string;
+	options: {
+		defaultValue: string;
+		valueStep: string;
+		tooltip: string;
+	};
+};
+
 export type ActionElementDraft = ElementIdentity & (DecorativeElement | ButtonDraft);
-export type ModalElementDraft = ElementIdentity & Exclude<FormElement, ButtonElement>;
+export type ModalElementDraft = ElementIdentity &
+	(Exclude<FormElement, ButtonElement | SliderElement> | SliderElementDraft);
 export type ElementType = FormElement['type'];
 
 export const elementLabels = {
@@ -67,9 +81,9 @@ export function createModalElement(
 				name,
 				type,
 				label: name,
-				minimumValue: 0,
-				maximumValue: 100,
-				options: { defaultValue: 0, valueStep: 1, tooltip: '' }
+				minimumValue: '0',
+				maximumValue: '100',
+				options: { defaultValue: '0', valueStep: '1', tooltip: '' }
 			};
 		case 'divider':
 			return { id, name, type };
