@@ -11,12 +11,16 @@
 		type TextureImport
 	} from '../components/editor/ImportTextureDialog.svelte';
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
+	import RenameTexturePopover, {
+		type TextureRename
+	} from '../components/editor/RenameTexturePopover.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { textures } from '../components/editor/mockup';
-	import { Layers, Images, Plus, X, PenLine, ChevronDown } from '@lucide/svelte';
+	import { Layers, Images, Plus, X, ChevronDown } from '@lucide/svelte';
 
 	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
+	type EditorTexture = (typeof textures)[number];
 	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
 
 	const samplePages = $state<EditorPage[]>([
@@ -28,6 +32,7 @@
 	const emptyTextures: typeof textures = [];
 	let localTextures = $state<typeof textures>([]);
 	let localTexturesScene = $state<string | null>();
+	let textureList: HTMLDivElement;
 	const importedTextureUrls: string[] = [];
 	onDestroy(releaseImportedTextureUrls);
 	let scene = $derived(page.url.searchParams.get('mockup'));
@@ -191,15 +196,43 @@
 		importedTextureUrls.length = 0;
 	}
 
-	function importTexture({ file, name, path }: TextureImport) {
+	function prepareLocalTextures() {
 		if (localTexturesScene !== scene) {
 			releaseImportedTextureUrls();
-			localTextures = [...sceneTextures];
+			localTextures = sceneTextures.map((texture) => ({ ...texture }));
 			localTexturesScene = scene;
 		}
+	}
+
+	function importTexture({ file, name, path }: TextureImport) {
+		prepareLocalTextures();
 		const src = URL.createObjectURL(file);
 		importedTextureUrls.push(src);
 		localTextures.push({ name, path, src });
+	}
+
+	async function renameTexture(original: EditorTexture, { name, path }: TextureRename) {
+		const oldPath = original.path;
+		if (original.name === name && oldPath === path) return;
+		const index = availableTextures.findIndex((texture) => texture.path === oldPath);
+		if (index < 0) return;
+
+		prepareLocalTextures();
+		localTextures[index].name = name;
+		localTextures[index].path = path;
+		if (oldPath !== path) {
+			for (const entry of pages) {
+				if (entry.type !== 'action') continue;
+				for (const element of entry.draft.actionElements) {
+					if (element.type === 'button' && element.icon === oldPath) element.icon = path;
+				}
+			}
+		}
+
+		await tick();
+		textureList
+			.querySelectorAll<HTMLButtonElement>('.rename-texture-trigger')
+			[index]?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -271,8 +304,13 @@
 						<Plus size={17} />
 					</button>
 				</div>
-				<div class="resource-list" class:empty-resource={availableTextures.length === 0}>
-					{#each availableTextures as texture (texture.path)}
+				<div
+					class="resource-list"
+					class:empty-resource={availableTextures.length === 0}
+					bind:this={textureList}
+				>
+					<!-- The path is editable, so row identity follows the texture object. -->
+					{#each availableTextures as texture (texture)}
 						<div class="texture-row">
 							<div class="texture-thumbnail">
 								<img src={texture.src} alt="" width="28" height="28" />
@@ -282,12 +320,12 @@
 								<div class="texture-path truncate" title={texture.path}>{texture.path}</div>
 							</div>
 							<div class="flex shrink-0">
-								<button
-									type="button"
-									class="small-icon hover:preset-tonal"
-									aria-label={`Edit ${texture.name}`}
-									title={`Edit ${texture.name}`}><PenLine size={14} /></button
-								>
+								<RenameTexturePopover
+									name={texture.name}
+									path={texture.path}
+									textures={availableTextures}
+									onrename={(value) => renameTexture(texture, value)}
+								/>
 								<button
 									type="button"
 									class="small-icon hover:preset-tonal"
