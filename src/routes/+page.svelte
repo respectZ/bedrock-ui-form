@@ -19,6 +19,7 @@
 	import SaveProjectDialog from '../components/editor/SaveProjectDialog.svelte';
 	import ConfirmProjectDialog from '../components/editor/ConfirmProjectDialog.svelte';
 	import { encodeProjectFile, decodeProjectFile } from '#lib/project-file.ts';
+	import { buildMcaddon } from '#lib/mcaddon.ts';
 	import { ProjectRecovery } from '#lib/project-recovery.ts';
 	import {
 		fileSaveSupported,
@@ -112,6 +113,7 @@
 	}
 
 	function restoreHistory(direction: 'undo' | 'redo') {
+		if (!ready || fileBusy) return;
 		history.capture(project, serializedProject, null);
 		const next = direction === 'undo' ? history.undo() : history.redo();
 		if (!next) return;
@@ -212,10 +214,10 @@
 	let exportDialogOpen = $state(false);
 	let exportReturnFocus = $state<HTMLElement | null>(null);
 	let exportIssues = $derived(validateProject(project, assets));
+	const generatedVersions = new SvelteMap<string, string>();
 	const recovery = new ProjectRecovery();
 	let ready = $state(untrack(() => scene !== null));
 	let recoveryEnabled = $state(false);
-	let localDraftSaved = $state(false);
 	let fileName = $state('');
 	let fileHandle = $state.raw<ProjectFileHandle>();
 	let canWriteFile = $state(false);
@@ -233,9 +235,21 @@
 	let operationError = $state<{ title: string; message: string } | null>(null);
 	let operationStatus = $state('');
 	let disposed = false;
-	let lastRecoverySerialized = '';
-	let lastRecoveryFilename = '';
-	let lastRecoverySaved: string | null = null;
+	let acknowledgedRecovery = $state.raw<{
+		serialized: string;
+		owner: ProjectAssets;
+		filename: string;
+		savedContent: string | null;
+	} | null>(null);
+	let localDraftSaved = $derived(
+		recoveryEnabled &&
+			ready &&
+			scene === null &&
+			acknowledgedRecovery?.serialized === serializedProject &&
+			acknowledgedRecovery.owner === assets &&
+			acknowledgedRecovery.filename === fileName &&
+			acknowledgedRecovery.savedContent === savedContent
+	);
 	let fileStatus = $derived(
 		!ready
 			? 'Loading local draft…'
@@ -260,10 +274,12 @@
 					);
 					savedContent = restored.savedContent;
 					fileName = restored.filename;
-					lastRecoverySerialized = JSON.stringify(restored.project);
-					lastRecoveryFilename = restored.filename;
-					lastRecoverySaved = restored.savedContent;
-					localDraftSaved = true;
+					acknowledgedRecovery = {
+						serialized: JSON.stringify(restored.project),
+						owner: restored.assets,
+						filename: restored.filename,
+						savedContent: restored.savedContent
+					};
 					operationStatus = 'Recovered local draft';
 				}
 				recoveryEnabled = true;
@@ -292,21 +308,19 @@
 		const owner = assets;
 		const info = { savedContent, filename: fileName };
 		if (!ready || !recoveryEnabled || scene !== null) return;
+		const acknowledged = untrack(() => acknowledgedRecovery);
 		if (
-			serialized === lastRecoverySerialized &&
-			info.filename === lastRecoveryFilename &&
-			info.savedContent === lastRecoverySaved
+			serialized === acknowledged?.serialized &&
+			owner === acknowledged.owner &&
+			info.filename === acknowledged.filename &&
+			info.savedContent === acknowledged.savedContent
 		)
 			return;
-		localDraftSaved = false;
 		const timer = setTimeout(() => {
 			void recovery
 				.save(serialized, owner, info)
 				.then(() => {
-					lastRecoverySerialized = serialized;
-					lastRecoveryFilename = info.filename;
-					lastRecoverySaved = info.savedContent;
-					if (!disposed && serializedProject === serialized) localDraftSaved = true;
+					if (!disposed) acknowledgedRecovery = { serialized, owner, ...info };
 				})
 				.catch((error) => {
 					if (!disposed) {
@@ -496,6 +510,25 @@
 			exportReturnFocus = trigger;
 			await tick();
 			exportDialogOpen = true;
+		}
+	}
+
+	async function exportAddon() {
+		if (fileBusy) throw new Error('Another file operation is still running.');
+		fileBusy = true;
+		try {
+			const snapshot = $state.snapshot(project);
+			const filename = `${safeFileStem(snapshot.metadata.name)}.mcaddon`;
+			const archive = await buildMcaddon(snapshot, assets);
+			if (disposed) throw new Error('The project closed before export finished.');
+			downloadBlob(archive, filename);
+			generatedVersions.set(
+				snapshot.packs.behavior,
+				snapshot.metadata.version.split('.').map(Number).join('.')
+			);
+			return filename;
+		} finally {
+			fileBusy = false;
 		}
 	}
 
@@ -920,6 +953,8 @@
 			textureCount={availableTextures.length}
 			issues={exportIssues}
 			returnFocusTo={exportReturnFocus}
+			previousVersion={generatedVersions.get(project.packs.behavior) ?? null}
+			onexport={exportAddon}
 			onclose={() => (exportDialogOpen = false)}
 			onissue={showExportIssue}
 		/>

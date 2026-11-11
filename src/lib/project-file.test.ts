@@ -112,6 +112,9 @@ test('schema rejects wrong types, discriminants, IDs, UUIDs and reused counters'
 			p.packs.resourcesModule = 'wrong';
 		},
 		(p) => {
+			p.packs.script = p.packs.behavior.toUpperCase();
+		},
+		(p) => {
 			p.pages[0].id = '../page';
 		},
 		(p) => {

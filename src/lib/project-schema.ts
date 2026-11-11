@@ -188,6 +188,16 @@ export function parseProjectDocument(value: unknown): ProjectDocument {
 	if (data.schemaVersion !== 1) fail('schemaVersion');
 	const metadata = object(data.metadata, 'metadata');
 	const packs = object(data.packs, 'packs');
+	const packIdentities = {
+		behavior: uuid(packs.behavior, 'packs.behavior'),
+		script: uuid(packs.script, 'packs.script'),
+		resources: uuid(packs.resources, 'packs.resources'),
+		resourcesModule: uuid(packs.resourcesModule, 'packs.resourcesModule')
+	};
+	unique(
+		Object.values(packIdentities).map((value) => value.toLowerCase()),
+		'pack and module UUIDs'
+	);
 	const pages = array(data.pages, 'pages').map(page);
 	const textures: ProjectTexture[] = array(data.textures, 'textures').map((value) => {
 		const texture = object(value, 'texture');
@@ -223,12 +233,7 @@ export function parseProjectDocument(value: unknown): ProjectDocument {
 			entryPageId: string(metadata.entryPageId, 'entryPageId'),
 			targetVersion: string(metadata.targetVersion, 'targetVersion')
 		},
-		packs: {
-			behavior: uuid(packs.behavior, 'packs.behavior'),
-			script: uuid(packs.script, 'packs.script'),
-			resources: uuid(packs.resources, 'packs.resources'),
-			resourcesModule: uuid(packs.resourcesModule, 'packs.resourcesModule')
-		},
+		packs: packIdentities,
 		pages,
 		textures,
 		nextPageId

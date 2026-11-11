@@ -9,25 +9,28 @@
 		textureCount,
 		issues,
 		returnFocusTo,
+		previousVersion = null,
 		onclose,
 		onissue,
-		onexport = null
+		onexport
 	}: {
 		metadata: ProjectMetadata;
 		pageCount: number;
 		textureCount: number;
 		issues: readonly ProjectIssue[];
 		returnFocusTo: HTMLElement | null;
+		previousVersion?: string | null;
 		onclose: () => void;
 		onissue: (issue: ProjectIssue) => void;
-		onexport?: (() => Promise<string>) | null;
+		onexport: () => Promise<string>;
 	} = $props();
 	let stage = $state<'ready' | 'working' | 'complete' | 'error'>('ready');
 	let result = $state('');
 	let closeButton = $state<HTMLButtonElement>()!;
 	let blocked = $derived(issues.some((issue) => issue.severity === 'error'));
+	let sameVersion = $derived(previousVersion === metadata.version.split('.').map(Number).join('.'));
 	async function generate() {
-		if (!onexport || blocked || stage === 'working') return;
+		if (blocked || stage === 'working') return;
 		stage = 'working';
 		try {
 			result = await onexport();
@@ -72,6 +75,7 @@
 										type="button"
 										class="issue"
 										class:error={issue.severity === 'error'}
+										disabled={stage === 'working'}
 										onclick={() => onissue(issue)}
 										><strong>{issue.severity === 'error' ? 'Error' : 'Warning'}</strong><span
 											>{issue.message}</span
@@ -79,12 +83,16 @@
 									>
 								</li>{/each}
 						</ul>{:else}<p>No blocking issues.</p>{/if}
+					<p class="export-help" class:version-warning={sameVersion}>
+						{sameVersion
+							? 'This version was generated in this session. Increase Version before importing an update.'
+							: 'For an update, increase Version before importing again. Pack identities stay unchanged.'}
+					</p>
 					{#if stage === 'working'}<p role="status">
 							Generating Minecraft packs…
 						</p>{:else if stage === 'complete'}<p role="status">
-							Downloaded {result}
+							Download requested: {result}
 						</p>{:else if stage === 'error'}<p role="alert" class="failure">{result}</p>{/if}
-					{#if !onexport}<p class="unavailable">Archive generation is not connected yet.</p>{/if}
 				</div>
 				<div class="export-dialog-actions">
 					<button
@@ -96,7 +104,7 @@
 					><button
 						type="button"
 						class="btn preset-filled-brand"
-						disabled={blocked || !onexport || stage === 'working'}
+						disabled={blocked || stage === 'working'}
 						onclick={generate}>Export .mcaddon</button
 					>
 				</div>
@@ -155,8 +163,11 @@
 		gap: 8px 20px;
 	}
 	dt,
-	.unavailable {
+	.export-help {
 		color: var(--color-surface-300);
+	}
+	.version-warning {
+		color: var(--color-warning-300);
 	}
 	ul {
 		display: flex;
