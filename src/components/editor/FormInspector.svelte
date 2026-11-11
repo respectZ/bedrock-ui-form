@@ -14,6 +14,7 @@
 	import { tick } from 'svelte';
 	import ElementList from './ElementList.svelte';
 	import PropertyField from './PropertyField.svelte';
+	import PropertySwitch from './PropertySwitch.svelte';
 	import AddElementMenu from './AddElementMenu.svelte';
 	import TexturePicker from './TexturePicker.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -407,9 +408,13 @@
 										</select>
 									</label>
 								{:else if element.type === 'toggle'}
-									<PropertyField
+									<PropertySwitch
 										label="Default value"
-										value={element.options?.defaultValue ? 'On' : 'Off'}
+										checked={element.options?.defaultValue ?? false}
+										oncheckedchange={(checked) => {
+											element.options ??= {};
+											element.options.defaultValue = checked;
+										}}
 									/>
 								{:else if element.type === 'slider'}
 									<div class="property-pair">
@@ -424,7 +429,7 @@
 										<PropertyField label="Step" value={element.options?.valueStep ?? 1} />
 									</div>
 								{/if}
-								{#if element.type === 'input' || element.type === 'dropdown'}
+								{#if element.type === 'input' || element.type === 'dropdown' || element.type === 'toggle'}
 									<PropertyField
 										label="Tooltip"
 										value={element.options?.tooltip ?? ''}
@@ -435,7 +440,7 @@
 											element.options.tooltip = value;
 										}}
 									/>
-								{:else if element.type === 'toggle' || element.type === 'slider'}
+								{:else if element.type === 'slider'}
 									<PropertyField label="Tooltip" value={element.options?.tooltip ?? ''} multiline />
 								{/if}
 							</div>
