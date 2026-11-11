@@ -1,5 +1,5 @@
 <script module lang="ts">
-	export type FileAction = 'new' | 'open' | 'save' | 'save-as' | 'export';
+	export type FileAction = 'new' | 'open' | 'save' | 'save-as' | 'export' | 'undo' | 'redo';
 </script>
 
 <script lang="ts">
@@ -9,11 +9,15 @@
 		status,
 		persistenceAvailable = false,
 		busy = false,
+		canUndo = false,
+		canRedo = false,
 		onaction
 	}: {
 		status: string;
 		persistenceAvailable?: boolean;
 		busy?: boolean;
+		canUndo?: boolean;
+		canRedo?: boolean;
 		onaction: (action: FileAction, trigger: HTMLElement) => void;
 	} = $props();
 	const select = (action: FileAction) =>
@@ -31,6 +35,9 @@
 				<Menu.Item value="open" disabled={!persistenceAvailable} onclick={() => select('open')}
 					>Open project…</Menu.Item
 				>
+				<Menu.Separator />
+				<Menu.Item value="undo" disabled={!canUndo} onclick={() => select('undo')}>Undo</Menu.Item>
+				<Menu.Item value="redo" disabled={!canRedo} onclick={() => select('redo')}>Redo</Menu.Item>
 				<Menu.Separator />
 				<Menu.Item value="save" disabled={!persistenceAvailable} onclick={() => select('save')}
 					>Save project</Menu.Item

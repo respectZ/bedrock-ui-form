@@ -40,6 +40,7 @@
 	} from '#lib/project.ts';
 	import { createExampleProject } from '#lib/project-fixtures.ts';
 	import { ProjectAssets } from '#lib/project-assets.ts';
+	import { ProjectHistory } from '#lib/project-history.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { Layers, Images, Plus, X } from '@lucide/svelte';
 
@@ -57,6 +58,92 @@
 	let serializedProject = $derived(JSON.stringify(project));
 	let savedContent = $state<string | null>(null);
 	let dirty = $derived(savedContent !== serializedProject);
+	const history = new ProjectHistory(initial.project);
+	let historyGroup = $state<string | null>(null);
+	let canUndo = $state(false);
+	let canRedo = $state(false);
+	let lastHistorySerialized = '';
+
+	$effect(() => {
+		const serialized = serializedProject;
+		const group = historyGroup;
+		untrack(() => {
+			const changed = serialized !== lastHistorySerialized;
+			history.capture(project, serialized, group);
+			canUndo = history.canUndo;
+			canRedo = history.canRedo;
+			lastHistorySerialized = serialized;
+			if (changed) {
+				const owner = assets;
+				void tick().then(() => {
+					if (!disposed && owner === assets) owner.retain(history.retainedAssetIds());
+				});
+			}
+		});
+	});
+
+	onMount(() => {
+		// Set grouping before delegated field handlers flush the first input change.
+		const closeGroup = () => {
+			historyGroup = null;
+		};
+		window.addEventListener('input', groupHistoryInput, true);
+		window.addEventListener('click', closeGroup, true);
+		return () => {
+			window.removeEventListener('input', groupHistoryInput, true);
+			window.removeEventListener('click', closeGroup, true);
+		};
+	});
+
+	function groupHistoryInput(event: Event) {
+		const field = event.target;
+		historyGroup =
+			(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+			field.closest('.inspector')
+				? `${selectedPageId}:${field.getAttribute('aria-labelledby') ?? field.getAttribute('aria-label') ?? field.id}`
+				: null;
+	}
+
+	function restoreHistory(direction: 'undo' | 'redo') {
+		history.capture(project, serializedProject, null);
+		const next = direction === 'undo' ? history.undo() : history.redo();
+		if (!next) return;
+		const previous = project;
+		const restoredPage = next.pages.find(
+			(page) => !previous.pages.some((before) => before.id === page.id)
+		);
+		project = next;
+		if (restoredPage) selectedPageId = restoredPage.id;
+		else if (!next.pages.some((page) => page.id === selectedPageId))
+			selectedPageId = next.metadata.entryPageId || next.pages[0]?.id;
+		for (const page of next.pages) {
+			const before = previous.pages.find((entry) => entry.id === page.id);
+			const beforeElements =
+				page.type === 'action'
+					? (before?.draft.actionElements ?? [])
+					: (before?.draft.modalElements ?? []);
+			const elements =
+				page.type === 'action' ? page.draft.actionElements : page.draft.modalElements;
+			const index = selectedElements.get(page.id) ?? 0;
+			const selectedId = beforeElements[index]?.id;
+			const restoredIndex = elements.findIndex(
+				(element) => !beforeElements.some((before) => before.id === element.id)
+			);
+			const preservedIndex = elements.findIndex((element) => element.id === selectedId);
+			selectedElements.set(
+				page.id,
+				restoredIndex >= 0
+					? restoredIndex
+					: preservedIndex >= 0
+						? preservedIndex
+						: Math.min(Math.max(index, 0), elements.length - 1)
+			);
+		}
+		canUndo = history.canUndo;
+		canRedo = history.canRedo;
+		historyGroup = null;
+		operationStatus = direction === 'undo' ? 'Undid change' : 'Redid change';
+	}
 	let pageOptions = $derived(pages.map(({ id, name }) => ({ value: id, label: name })));
 	let availableTextures = $derived(
 		project.textures.map((texture) => ({ ...texture, src: assets.url(texture.assetId) }))
@@ -212,9 +299,11 @@
 		}
 	}
 
-	function fileKeydown(event: KeyboardEvent) {
-		if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
-		event.preventDefault();
+	function editorKeydown(event: KeyboardEvent) {
+		if (!(event.ctrlKey || event.metaKey)) return;
+		const key = event.key.toLowerCase();
+		if (key !== 's' && key !== 'z' && key !== 'y') return;
+		if (key === 's') event.preventDefault();
 		if (
 			!ready ||
 			fileBusy ||
@@ -225,10 +314,23 @@
 			operationError
 		)
 			return;
-		void handleFileAction(
-			event.shiftKey ? 'save-as' : 'save',
-			document.querySelector<HTMLElement>('.file-menu-trigger')!
-		);
+		if (key === 's') {
+			void handleFileAction(
+				event.shiftKey ? 'save-as' : 'save',
+				document.querySelector<HTMLElement>('.file-menu-trigger')!
+			);
+			return;
+		}
+		const target = event.target;
+		if (
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLInputElement &&
+				(target.type === 'text' || target.type === 'number')) ||
+			(target instanceof HTMLElement && target.isContentEditable)
+		)
+			return;
+		event.preventDefault();
+		restoreHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
 	}
 
 	async function saveProject(method: 'file' | 'download', filename: string) {
@@ -332,6 +434,11 @@
 		assets = nextAssets;
 		selectedPageId = selectedId;
 		selectedElements.clear();
+		history.reset(next);
+		historyGroup = null;
+		canUndo = false;
+		canRedo = false;
+		lastHistorySerialized = '';
 		savedContent = null;
 		fileName = '';
 		fileHandle = undefined;
@@ -343,6 +450,10 @@
 	async function handleFileAction(action: FileAction, trigger: HTMLElement) {
 		if (fileBusy || !ready) return;
 		fileReturnFocus = trigger;
+		if (action === 'undo' || action === 'redo') {
+			restoreHistory(action);
+			return;
+		}
 		if (action === 'new') return openProjectDialog('create', trigger);
 		if (action === 'open') {
 			projectFileInput.click();
@@ -565,7 +676,7 @@
 			}
 		}
 		await tick();
-		assets.retain(project.textures.map((texture) => texture.assetId));
+		assets.retain(history.retainedAssetIds());
 		const controls = textureList.querySelectorAll<HTMLButtonElement>('.remove-texture-trigger');
 		removeTextureReturnFocus =
 			controls[Math.min(index, controls.length - 1)] ??
@@ -576,7 +687,7 @@
 	}
 </script>
 
-<svelte:window onbeforeunload={beforeUnload} onkeydown={fileKeydown} />
+<svelte:window onbeforeunload={beforeUnload} onkeydown={editorKeydown} />
 
 <svelte:head>
 	<title>bedrock-ui-form</title>
@@ -595,6 +706,8 @@
 				status={fileBusy ? 'Preparing project file…' : fileStatus}
 				persistenceAvailable={ready && !fileBusy}
 				busy={fileBusy}
+				{canUndo}
+				{canRedo}
 				onaction={handleFileAction}
 			/>
 			<button
