@@ -5,6 +5,7 @@
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
+	import RenamePagePopover from '../components/editor/RenamePagePopover.svelte';
 	import EmptyState from '../components/editor/EmptyState.svelte';
 	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
@@ -126,17 +127,25 @@
 				<div class="resource-list" class:empty-resource={!hasPages} bind:this={pageList}>
 					{#each pages as editorPage (editorPage.id)}
 						{@const PageIcon = pageIcons[editorPage.type]}
-						<button
-							type="button"
+						<div
 							class={activePage?.id === editorPage.id
-								? 'page-row preset-filled-brand'
-								: 'page-row hover:preset-tonal'}
-							aria-current={activePage?.id === editorPage.id ? 'page' : undefined}
-							onclick={() => selectPage(editorPage.id)}
+								? 'page-row-shell preset-filled-brand'
+								: 'page-row-shell hover:preset-tonal'}
 						>
-							<PageIcon size={19} class="shrink-0" />
-							<span title={editorPage.name}>{editorPage.name}</span>
-						</button>
+							<button
+								type="button"
+								class="page-row"
+								aria-current={activePage?.id === editorPage.id ? 'page' : undefined}
+								onclick={() => selectPage(editorPage.id)}
+							>
+								<PageIcon size={19} class="shrink-0" />
+								<span title={editorPage.name}>{editorPage.name}</span>
+							</button>
+							<RenamePagePopover
+								name={editorPage.name}
+								onrename={(name) => (editorPage.name = name)}
+							/>
+						</div>
 					{:else}
 						<EmptyState title="No pages yet">
 							{#snippet icon()}<Layers size={24} />{/snippet}
@@ -285,10 +294,18 @@
 		justify-content: center;
 		padding: 0;
 	}
+	.page-row-shell {
+		display: flex;
+		align-items: center;
+		border-radius: 5px;
+		padding-right: 4px;
+	}
 	.page-row {
 		display: flex;
+		min-width: 0;
 		min-height: 40px;
 		align-items: center;
+		flex: 1;
 		gap: 10px;
 		border-radius: 5px;
 		padding: 9px 10px;
