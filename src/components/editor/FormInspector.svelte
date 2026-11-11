@@ -33,11 +33,13 @@
 
 	let {
 		draft = $bindable(null),
+		selectedIndex = $bindable(0),
 		pages,
 		textures = sampleTextures,
 		onImportTexture
 	}: {
 		draft: PageDraft | null;
+		selectedIndex: number;
 		pages: readonly { value: string; label: string }[];
 		textures?: typeof sampleTextures;
 		onImportTexture: (trigger: HTMLElement) => void;
@@ -46,8 +48,8 @@
 	let formType = $derived(draft?.type ?? null);
 	let modalElements = $derived(draft?.modalElements ?? []);
 	let actionElements = $derived(draft?.actionElements ?? []);
-	let selectedElement = $derived(draft ? modalElements[draft.selectedIndex] : undefined);
-	let selectedActionElement = $derived(draft ? actionElements[draft.selectedIndex] : undefined);
+	let selectedElement = $derived(draft ? modalElements[selectedIndex] : undefined);
+	let selectedActionElement = $derived(draft ? actionElements[selectedIndex] : undefined);
 	let activeElement = $derived(formType === 'modal' ? selectedElement : selectedActionElement);
 
 	function updateDropdownOptions(element: DropdownElement, text: string) {
@@ -101,11 +103,11 @@
 		) {
 			const name = availableName(elementLabels[type], actionElements);
 			actionElements.push(createActionElement(type, draft.nextElementId++, name));
-			draft.selectedIndex = actionElements.length - 1;
+			selectedIndex = actionElements.length - 1;
 		} else if (formType === 'modal' && type !== 'button') {
 			const name = availableName(elementLabels[type], modalElements);
 			modalElements.push(createModalElement(type, draft.nextElementId++, name));
-			draft.selectedIndex = modalElements.length - 1;
+			selectedIndex = modalElements.length - 1;
 		} else {
 			return;
 		}
@@ -122,13 +124,13 @@
 			copy.id = draft.nextElementId++;
 			copy.name = availableName(`${copy.name} copy`, modalElements);
 			modalElements.splice(index + 1, 0, copy);
-			draft.selectedIndex = index + 1;
+			selectedIndex = index + 1;
 		} else if (formType === 'action') {
 			const copy = $state.snapshot(actionElements[index]);
 			copy.id = draft.nextElementId++;
 			copy.name = availableName(`${copy.name} copy`, actionElements);
 			actionElements.splice(index + 1, 0, copy);
-			draft.selectedIndex = index + 1;
+			selectedIndex = index + 1;
 		}
 		await focusSelection();
 	}
@@ -137,21 +139,20 @@
 		if (!draft) return;
 		if (formType === 'modal') {
 			modalElements.splice(index, 1);
-			if (index < draft.selectedIndex) draft.selectedIndex -= 1;
-			else if (index === draft.selectedIndex)
-				draft.selectedIndex = Math.min(index, modalElements.length - 1);
+			if (index < selectedIndex) selectedIndex -= 1;
+			else if (index === selectedIndex) selectedIndex = Math.min(index, modalElements.length - 1);
 		} else if (formType === 'action') {
 			actionElements.splice(index, 1);
-			if (index < draft.selectedIndex) draft.selectedIndex -= 1;
-			else if (index === draft.selectedIndex) {
-				draft.selectedIndex = Math.min(index, actionElements.length - 1);
+			if (index < selectedIndex) selectedIndex -= 1;
+			else if (index === selectedIndex) {
+				selectedIndex = Math.min(index, actionElements.length - 1);
 			}
 		}
 		await focusSelection();
 	}
 
 	function selectElement(index: number) {
-		if (draft) draft.selectedIndex = index;
+		if (draft) selectedIndex = index;
 	}
 
 	function moveInList<T extends { id: number }>(
@@ -169,9 +170,9 @@
 	function reorderElements(from: number, to: number) {
 		if (!draft) return;
 		if (formType === 'modal') {
-			draft.selectedIndex = moveInList(modalElements, from, to, draft.selectedIndex);
+			selectedIndex = moveInList(modalElements, from, to, selectedIndex);
 		} else if (formType === 'action') {
-			draft.selectedIndex = moveInList(actionElements, from, to, draft.selectedIndex);
+			selectedIndex = moveInList(actionElements, from, to, selectedIndex);
 		}
 	}
 

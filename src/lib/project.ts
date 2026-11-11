@@ -1,34 +1,32 @@
-import type { Form, TextureData } from './model';
+import type { Form } from './model';
+import { createProjectMetadata, type ProjectMetadata } from './project-metadata';
+import type { PageDraft } from '../components/editor/page-drafts';
 
-export class Project {
-	protected static readonly VERSION = 1;
+export type ProjectPage = { id: string; name: string; type: Form['type']; draft: PageDraft };
+export type ProjectTexture = { id: string; name: string; path: string; assetId: string };
+export type ProjectDocument = {
+	schemaVersion: 1;
+	id: string;
+	metadata: ProjectMetadata;
+	packs: { behavior: string; script: string; resources: string; resourcesModule: string };
+	pages: ProjectPage[];
+	textures: ProjectTexture[];
+	nextPageId: number;
+};
 
-	static async fromBlob(blob: Blob): Promise<Project> {
-		const stream = blob.stream();
-		const decompressedStream = stream.pipeThrough(new DecompressionStream('gzip'));
-		const response = new Response(decompressedStream);
-		const text = await response.text();
-		return Project.fromJSON(text);
-	}
-	static fromJSON(json: string): Project {
-		const data = JSON.parse(json);
-		const project = new Project(data.namespace);
-		return project;
-	}
-
-	version: number;
-	forms: Record<string, Form> = {};
-	textures: Record<string, TextureData> = {};
-
-	constructor(public namespace: string) {
-		this.version = Project.VERSION;
-	}
-
-	async export(): Promise<Blob> {
-		const json = JSON.stringify(this, null);
-		const stream = new Blob([json], { type: 'application/json' }).stream();
-		const compressedStream = stream.pipeThrough(new CompressionStream('gzip'));
-		const blob = new Response(compressedStream).blob();
-		return blob;
-	}
+export function createProjectDocument(metadata = createProjectMetadata()): ProjectDocument {
+	return {
+		schemaVersion: 1,
+		id: crypto.randomUUID(),
+		metadata: { ...metadata },
+		packs: {
+			behavior: crypto.randomUUID(),
+			script: crypto.randomUUID(),
+			resources: crypto.randomUUID(),
+			resourcesModule: crypto.randomUUID()
+		},
+		pages: [],
+		textures: [],
+		nextPageId: 1
+	};
 }

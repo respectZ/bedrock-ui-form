@@ -84,8 +84,3 @@ export type MessageFormData = {
 };
 
 export type Form = ActionFormData | ModalFormData | MessageFormData;
-
-export type TextureData = {
-	name: string;
-	data: string;
-};

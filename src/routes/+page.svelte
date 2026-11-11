@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { AppBar } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
@@ -15,51 +16,52 @@
 	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
 	import FileMenu, { type FileAction } from '../components/editor/FileMenu.svelte';
 	import ExportDialog from '../components/editor/ExportDialog.svelte';
-	import type { ProjectIssue } from '#lib/project-issues.ts';
-	import { createProjectMetadata, type ProjectMetadata } from '#lib/project-metadata.ts';
 	import RenameTexturePopover, {
 		type TextureRename
 	} from '../components/editor/RenameTexturePopover.svelte';
-	import type { Form as FormData } from '#lib/model.ts';
+	import type { ProjectIssue } from '#lib/project-issues.ts';
+	import type { ProjectMetadata } from '#lib/project-metadata.ts';
+	import {
+		createProjectDocument,
+		type ProjectDocument,
+		type ProjectPage,
+		type ProjectTexture
+	} from '#lib/project.ts';
+	import { createExampleProject } from '#lib/project-fixtures.ts';
+	import { ProjectAssets } from '#lib/project-assets.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
-	import { textures } from '../components/editor/mockup';
 	import { Layers, Images, Plus, X } from '@lucide/svelte';
 
-	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
-	type EditorTexture = (typeof textures)[number];
+	type EditorTexture = ProjectTexture & { src: string };
 	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
 
-	const samplePages = $state<EditorPage[]>([
-		{ id: 'action', name: 'ActionForm 1', type: 'action', draft: createPageDraft('action') },
-		{ id: 'modal', name: 'ModalForm 2', type: 'modal', draft: createPageDraft('modal') },
-		{ id: 'message', name: 'MessageForm 3', type: 'message', draft: createPageDraft('message') }
-	]);
-	const emptyPages: EditorPage[] = [];
-	const emptyTextures: typeof textures = [];
-	let localTextures = $state<typeof textures>([]);
-	let localTexturesScene = $state<string | null>();
-	let textureList: HTMLDivElement;
-	const importedTextureUrls: string[] = [];
-	onDestroy(releaseImportedTextureUrls);
 	let scene = $derived(page.url.searchParams.get('mockup'));
-	let localPages = $state<EditorPage[]>([]);
-	let localPagesScene = $state<string | null>();
-	let nextPageId = 1;
-	let pageList = $state<HTMLDivElement>()!;
-	let pages = $derived(
-		localPagesScene === scene ? localPages : scene === 'empty' ? emptyPages : samplePages
-	);
+	const initial = untrack(() => exampleState(scene));
+	let loadedScene = untrack(() => scene);
+	let project = $state<ProjectDocument>(initial.project);
+	let assets = $state.raw(initial.assets);
+	onDestroy(() => assets.dispose());
+	let pages = $derived(project.pages);
+	let projectMetadata = $derived(project.metadata);
+	let serializedProject = $derived(JSON.stringify(project));
+	let savedContent = $state<string | null>(null);
+	let dirty = $derived(savedContent !== serializedProject);
 	let pageOptions = $derived(pages.map(({ id, name }) => ({ value: id, label: name })));
-	let sceneTextures = $derived(
-		scene === 'empty' || scene === 'empty-textures' ? emptyTextures : textures
+	let availableTextures = $derived(
+		project.textures.map((texture) => ({ ...texture, src: assets.url(texture.assetId) }))
 	);
-	let availableTextures = $derived(localTexturesScene === scene ? localTextures : sceneTextures);
-	let selectedPageId = $state<string>();
-	let selectedScene = $state<string | null>();
+	let selectedPageId = $state<string | undefined>(
+		untrack(() => (scene === 'empty' || scene === 'no-selection' ? undefined : 'message'))
+	);
+	const selectedElements = new SvelteMap<string, number>([['action', 1]]);
+	let pageList = $state<HTMLDivElement>()!;
+	let textureList = $state<HTMLDivElement>()!;
+	let activePage = $derived(pages.find((entry) => entry.id === selectedPageId) ?? null);
+	let activeForm = $derived(activePage?.type ?? null);
 	let importDialogOpen = $state(false);
 	let importReturnFocus = $state<HTMLElement | null>(null);
 	let deleteDialogOpen = $state(false);
-	let pageToDelete = $state<EditorPage | null>(null);
+	let pageToDelete = $state<ProjectPage | null>(null);
 	let deleteReturnFocus = $state<HTMLElement | null>(null);
 	let deleteLinkCount = $derived(
 		deleteDialogOpen && pageToDelete ? countPageLinks(pageToDelete.id) : 0
@@ -70,17 +72,6 @@
 	let textureAssignmentCount = $derived(
 		removeTextureDialogOpen && textureToRemove ? countTextureAssignments(textureToRemove.path) : 0
 	);
-	let activePage = $derived.by(() => {
-		const id =
-			selectedScene === scene
-				? selectedPageId
-				: scene === 'empty' || scene === 'no-selection'
-					? undefined
-					: 'message';
-		return pages.find((entry) => entry.id === id) ?? null;
-	});
-	let activeForm = $derived(activePage?.type ?? null);
-	let projectMetadata = $state(createProjectMetadata('Sample project', 'sample_ui'));
 	let projectDialog = $state<'create' | 'settings' | null>(null);
 	let projectReturnFocus = $state<HTMLElement | null>(null);
 	let exportDialogOpen = $state(false);
@@ -98,6 +89,44 @@
 				]
 	);
 
+	$effect(() => {
+		const nextScene = scene;
+		if (nextScene !== untrack(() => loadedScene)) {
+			untrack(() => {
+				const next = exampleState(nextScene);
+				void replaceProject(
+					next.project,
+					next.assets,
+					nextScene === 'empty' || nextScene === 'no-selection' ? undefined : 'message'
+				);
+				loadedScene = nextScene;
+			});
+		}
+	});
+
+	function exampleState(scene: string | null) {
+		const project = createExampleProject(scene);
+		const assets = new ProjectAssets();
+		if (project.textures.length)
+			assets.addSource('sample-amethyst', '/textures/amethyst_shard.png');
+		return { project, assets };
+	}
+
+	async function replaceProject(
+		next: ProjectDocument,
+		nextAssets: ProjectAssets,
+		selectedId?: string
+	) {
+		const previousAssets = assets;
+		project = next;
+		assets = nextAssets;
+		selectedPageId = selectedId;
+		selectedElements.clear();
+		savedContent = null;
+		await tick();
+		previousAssets.dispose();
+	}
+
 	async function handleFileAction(action: FileAction, trigger: HTMLElement) {
 		if (action === 'new') return openProjectDialog('create', trigger);
 		if (action === 'export') {
@@ -109,7 +138,7 @@
 
 	function showExportIssue() {
 		exportDialogOpen = false;
-		openProjectDialog('settings', exportReturnFocus);
+		void openProjectDialog('settings', exportReturnFocus);
 	}
 
 	async function openProjectDialog(mode: 'create' | 'settings', trigger: HTMLElement | null) {
@@ -120,45 +149,32 @@
 
 	async function applyProjectMetadata(metadata: ProjectMetadata) {
 		if (projectDialog === 'create') {
-			localPages = [];
-			localPagesScene = scene;
-			nextPageId = 1;
-			localTextures = [];
-			localTexturesScene = scene;
-			selectPage(undefined);
-			await tick();
-			releaseImportedTextureUrls();
+			await replaceProject(createProjectDocument(metadata), new ProjectAssets());
 			projectReturnFocus =
 				pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button') ??
 				null;
-		}
-		projectMetadata = metadata;
+		} else project.metadata = metadata;
 		projectDialog = null;
 	}
 
 	function selectPage(id: string | undefined) {
 		selectedPageId = id;
-		selectedScene = scene;
-	}
-
-	function prepareLocalPages() {
-		if (localPagesScene !== scene) {
-			localPages = [...pages];
-			nextPageId = localPages.length + 1;
-			localPagesScene = scene;
-		}
 	}
 
 	function reorderPages(from: number, to: number) {
-		prepareLocalPages();
-		const [moved] = localPages.splice(from, 1);
-		localPages.splice(to, 0, moved);
+		const [moved] = project.pages.splice(from, 1);
+		project.pages.splice(to, 0, moved);
 	}
 
-	async function insertPage(entry: Omit<EditorPage, 'id'>, index = pages.length) {
-		prepareLocalPages();
-		const createdPage = { ...entry, id: `page-${nextPageId++}` };
-		localPages.splice(index, 0, createdPage);
+	async function insertPage(
+		entry: Omit<ProjectPage, 'id'>,
+		index = pages.length,
+		selection = entry.type === 'action' ? 1 : 0
+	) {
+		const createdPage = { ...entry, id: `page-${project.nextPageId++}` };
+		project.pages.splice(index, 0, createdPage);
+		selectedElements.set(createdPage.id, selection);
+		if (!project.metadata.entryPageId) project.metadata.entryPageId = createdPage.id;
 		selectPage(createdPage.id);
 		await tick();
 		const selectedRow = pageList.querySelector<HTMLButtonElement>('[aria-current="page"]');
@@ -166,23 +182,30 @@
 		return selectedRow;
 	}
 
-	function createPage(page: Pick<EditorPage, 'name' | 'type'>) {
-		return insertPage({
-			...page,
-			draft: createPageDraft(page.type)
-		});
+	function createPage(page: Pick<ProjectPage, 'name' | 'type'>) {
+		const draft = createPageDraft(page.type);
+		for (const element of draft.actionElements) {
+			if (
+				element.type === 'button' &&
+				!project.textures.some((texture) => texture.path === element.icon)
+			)
+				element.icon = undefined;
+		}
+		return insertPage({ ...page, draft });
 	}
 
-	async function duplicatePage(source: EditorPage) {
+	async function duplicatePage(source: ProjectPage) {
 		const copy = $state.snapshot(source);
 		const baseName = `${source.name} copy`;
 		copy.name = baseName;
 		let suffix = 2;
-		while (pages.some((entry) => entry.name === copy.name)) {
-			copy.name = `${baseName} ${suffix++}`;
-		}
+		while (pages.some((entry) => entry.name === copy.name)) copy.name = `${baseName} ${suffix++}`;
 		const sourceIndex = pages.findIndex((entry) => entry.id === source.id);
-		const selectedRow = await insertPage(copy, sourceIndex + 1);
+		const selectedRow = await insertPage(
+			copy,
+			sourceIndex + 1,
+			selectedElements.get(source.id) ?? 0
+		);
 		selectedRow?.focus({ preventScroll: true });
 	}
 
@@ -201,9 +224,7 @@
 				for (const element of entry.draft.actionElements) {
 					if (element.type === 'button' && linksToPage(element, id)) count += 1;
 				}
-			} else if (entry.type === 'modal') {
-				if (linksToPage(entry.draft.submit, id)) count += 1;
-			}
+			} else if (linksToPage(entry.draft.submit, id)) count += 1;
 		}
 		return count;
 	}
@@ -214,7 +235,7 @@
 		if (button.action === 'Open page') button.action = 'No action';
 	}
 
-	function openPageDeletion(entry: EditorPage, trigger: HTMLElement) {
+	function openPageDeletion(entry: ProjectPage, trigger: HTMLElement) {
 		pageToDelete = entry;
 		deleteReturnFocus = trigger;
 		deleteDialogOpen = true;
@@ -226,10 +247,10 @@
 		const index = pages.findIndex((entry) => entry.id === id);
 		if (index < 0) return;
 		const wasSelected = activePage?.id === id;
-
-		prepareLocalPages();
-		localPages.splice(index, 1);
-		for (const entry of localPages) {
+		project.pages.splice(index, 1);
+		selectedElements.delete(id);
+		if (project.metadata.entryPageId === id) project.metadata.entryPageId = '';
+		for (const entry of pages) {
 			if (entry.type === 'message') {
 				clearPageTarget(entry.draft.button1, id);
 				clearPageTarget(entry.draft.button2, id);
@@ -237,14 +258,9 @@
 				for (const element of entry.draft.actionElements) {
 					if (element.type === 'button') clearPageTarget(element, id);
 				}
-			} else if (entry.type === 'modal') {
-				clearPageTarget(entry.draft.submit, id);
-			}
+			} else clearPageTarget(entry.draft.submit, id);
 		}
-		if (wasSelected) {
-			selectPage(localPages[Math.min(index, localPages.length - 1)]?.id);
-		}
-
+		if (wasSelected) selectPage(pages[Math.min(index, pages.length - 1)]?.id);
 		await tick();
 		const rows = pageList.querySelectorAll<HTMLButtonElement>('.page-row');
 		deleteReturnFocus =
@@ -262,44 +278,25 @@
 		importDialogOpen = true;
 	}
 
-	function releaseImportedTextureUrls() {
-		for (const url of importedTextureUrls) URL.revokeObjectURL(url);
-		importedTextureUrls.length = 0;
-	}
-
-	function prepareLocalTextures() {
-		if (localTexturesScene !== scene) {
-			releaseImportedTextureUrls();
-			localTextures = sceneTextures.map((texture) => ({ ...texture }));
-			localTexturesScene = scene;
-		}
-	}
-
 	function importTexture({ file, name, path }: TextureImport) {
-		prepareLocalTextures();
-		const src = URL.createObjectURL(file);
-		importedTextureUrls.push(src);
-		localTextures.push({ name, path, src });
+		const assetId = assets.add(file);
+		project.textures.push({ id: crypto.randomUUID(), name, path, assetId });
 	}
 
 	async function renameTexture(original: EditorTexture, { name, path }: TextureRename) {
 		const oldPath = original.path;
 		if (original.name === name && oldPath === path) return;
-		const index = availableTextures.findIndex((texture) => texture.path === oldPath);
+		const index = project.textures.findIndex((texture) => texture.id === original.id);
 		if (index < 0) return;
-
-		prepareLocalTextures();
-		localTextures[index].name = name;
-		localTextures[index].path = path;
+		project.textures[index].name = name;
+		project.textures[index].path = path;
 		if (oldPath !== path) {
 			for (const entry of pages) {
-				if (entry.type !== 'action') continue;
 				for (const element of entry.draft.actionElements) {
 					if (element.type === 'button' && element.icon === oldPath) element.icon = path;
 				}
 			}
 		}
-
 		await tick();
 		textureList
 			.querySelectorAll<HTMLButtonElement>('.rename-texture-trigger')
@@ -309,7 +306,6 @@
 	function countTextureAssignments(path: string) {
 		let count = 0;
 		for (const entry of pages) {
-			if (entry.type !== 'action') continue;
 			for (const element of entry.draft.actionElements) {
 				if (element.type === 'button' && element.icon === path) count += 1;
 			}
@@ -326,24 +322,16 @@
 	async function confirmTextureRemoval() {
 		if (!textureToRemove) return;
 		const path = textureToRemove.path;
-		const index = availableTextures.findIndex((texture) => texture.path === path);
+		const index = project.textures.findIndex((texture) => texture.id === textureToRemove?.id);
 		if (index < 0) return;
-
-		prepareLocalTextures();
-		const [removed] = localTextures.splice(index, 1);
+		project.textures.splice(index, 1);
 		for (const entry of pages) {
-			if (entry.type !== 'action') continue;
 			for (const element of entry.draft.actionElements) {
 				if (element.type === 'button' && element.icon === path) element.icon = undefined;
 			}
 		}
-
 		await tick();
-		const urlIndex = importedTextureUrls.indexOf(removed.src);
-		if (urlIndex >= 0) {
-			URL.revokeObjectURL(removed.src);
-			importedTextureUrls.splice(urlIndex, 1);
-		}
+		assets.retain(project.textures.map((texture) => texture.assetId));
 		const controls = textureList.querySelectorAll<HTMLButtonElement>('.remove-texture-trigger');
 		removeTextureReturnFocus =
 			controls[Math.min(index, controls.length - 1)] ??
@@ -363,7 +351,10 @@
 	<AppBar class="editor-appbar">
 		<AppBar.Toolbar class="editor-toolbar flex items-center justify-start gap-2">
 			<AppBar.Headline class="mr-5 text-xl font-bold">bedrock-ui-form</AppBar.Headline>
-			<FileMenu status="Unsaved changes" onaction={handleFileAction} />
+			<FileMenu
+				status={dirty ? 'Unsaved changes' : 'Saved to project file'}
+				onaction={handleFileAction}
+			/>
 			<button
 				type="button"
 				class="btn"
@@ -420,8 +411,8 @@
 					class:empty-resource={availableTextures.length === 0}
 					bind:this={textureList}
 				>
-					<!-- The path is editable, so row identity follows the texture object. -->
-					{#each availableTextures as texture (texture)}
+					<!-- Texture identity is independent of its editable path and preview URL. -->
+					{#each availableTextures as texture (texture.id)}
 						<div class="texture-row">
 							<div class="texture-thumbnail">
 								<img src={texture.src} alt="" width="28" height="28" />
@@ -461,13 +452,19 @@
 			<FormPreview
 				formType={activeForm}
 				pageName={activePage?.name ?? ''}
-				hasTextures={sceneTextures.length > 0}
+				hasTextures={scene !== 'empty' && scene !== 'empty-textures'}
 			/>
 			<FormInspector
 				bind:draft={
 					() => activePage?.draft ?? null,
 					(value) => {
 						if (activePage && value) activePage.draft = value;
+					}
+				}
+				bind:selectedIndex={
+					() => (activePage ? (selectedElements.get(activePage.id) ?? 0) : 0),
+					(index) => {
+						if (activePage) selectedElements.set(activePage.id, index);
 					}
 				}
 				pages={pageOptions}
@@ -481,7 +478,7 @@
 			mode={projectDialog}
 			metadata={projectMetadata}
 			pages={pageOptions}
-			hasChanges={pages.length > 0 || availableTextures.length > 0}
+			hasChanges={dirty}
 			returnFocusTo={projectReturnFocus}
 			onclose={() => (projectDialog = null)}
 			onconfirm={applyProjectMetadata}

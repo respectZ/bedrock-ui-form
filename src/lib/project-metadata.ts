@@ -17,7 +17,7 @@ export function createProjectMetadata(
 		description: '',
 		version: '1.0.0',
 		entryPageId: '',
-		targetVersion: '1.21.100'
+		targetVersion: '1.26.60'
 	};
 }
 
