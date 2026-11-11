@@ -103,6 +103,11 @@
 		line-height: 1.5;
 		cursor: pointer;
 	}
+	select {
+		min-width: 0;
+		padding-right: 30px;
+		text-overflow: ellipsis;
+	}
 	.on-click-picker :global(.click-action-trigger) {
 		display: flex;
 		align-items: center;

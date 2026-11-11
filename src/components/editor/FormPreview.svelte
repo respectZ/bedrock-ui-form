@@ -5,14 +5,15 @@
 	import { messageForm, modalForm } from './mockup';
 	import EmptyState from './EmptyState.svelte';
 
-	let { formType, hasTextures = true }: { formType: Form['type'] | null; hasTextures?: boolean } =
-		$props();
-
-	const pageLabels = {
-		action: 'ActionForm 1',
-		modal: 'ModalForm 2',
-		message: 'MessageForm 3'
-	};
+	let {
+		formType,
+		pageName,
+		hasTextures = true
+	}: {
+		formType: Form['type'] | null;
+		pageName: string;
+		hasTextures?: boolean;
+	} = $props();
 </script>
 
 <section
@@ -23,7 +24,7 @@
 		<Eye size={17} />
 		<h2 id="preview-heading">Preview</h2>
 		{#if formType}
-			<span class="preview-page">{pageLabels[formType]}</span>
+			<span class="preview-page" title={pageName}>{pageName}</span>
 			<span class="preview-scale">100%</span>
 		{/if}
 	</div>
@@ -102,13 +103,18 @@
 		font-weight: 600;
 	}
 	.preview-page {
+		min-width: 0;
+		overflow: hidden;
 		margin-left: 8px;
 		border-left: 1px solid var(--color-surface-700);
 		padding-left: 16px;
 		color: var(--color-surface-400);
 		font-size: 12px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.preview-scale {
+		flex-shrink: 0;
 		margin-left: auto;
 		color: var(--color-surface-400);
 		font-size: 11px;

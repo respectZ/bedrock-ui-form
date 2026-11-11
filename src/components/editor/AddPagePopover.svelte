@@ -1,29 +1,45 @@
 <script lang="ts">
 	import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { Plus } from '@lucide/svelte';
+	import type { Form } from '#lib/model.ts';
 
-	let { pageNumber = 4 }: { pageNumber?: number } = $props();
+	let {
+		pageNumber = 4,
+		onadd
+	}: {
+		pageNumber?: number;
+		onadd: (page: { name: string; type: Form['type'] }) => void;
+	} = $props();
 
-	const formTypes = ['ActionForm', 'ModalForm', 'MessageForm'];
+	const formTypes = ['action', 'modal', 'message'] as const;
+	const formNames = { action: 'ActionForm', modal: 'ModalForm', message: 'MessageForm' };
 	let open = $state(false);
-	let formType = $state('ActionForm');
+	let formType = $state<Form['type']>('action');
 	let pageName = $state('');
 	let nameInput: HTMLInputElement;
 
 	function handleOpenChange(details: { open: boolean }) {
 		open = details.open;
 		if (open) {
-			formType = 'ActionForm';
-			pageName = `ActionForm ${pageNumber}`;
+			formType = 'action';
+			pageName = `${formNames.action} ${pageNumber}`;
 		}
 	}
 
-	function changeFormType(nextType: string) {
+	function changeFormType(nextType: Form['type']) {
 		// Keep a custom name; only replace the untouched suggestion.
-		if (pageName === `${formType} ${pageNumber}`) {
-			pageName = `${nextType} ${pageNumber}`;
+		if (pageName === `${formNames[formType]} ${pageNumber}`) {
+			pageName = `${formNames[nextType]} ${pageNumber}`;
 		}
 		formType = nextType;
+	}
+
+	function addPage(event: SubmitEvent) {
+		event.preventDefault();
+		const name = pageName.trim();
+		if (!open || !name) return;
+		open = false;
+		onadd({ name, type: formType });
 	}
 </script>
 
@@ -40,18 +56,14 @@
 		<Portal>
 			<Popover.Positioner class="z-50">
 				<Popover.Content>
-					<div class="add-page-panel">
+					<form class="add-page-panel" onsubmit={addPage}>
 						<Popover.Title class="text-[13px] font-semibold">Add page</Popover.Title>
 						<div class="fields">
 							<label>
 								<span>Form type</span>
-								<select
-									class="select"
-									value={formType}
-									onchange={(event) => changeFormType(event.currentTarget.value)}
-								>
+								<select class="select" bind:value={() => formType, changeFormType}>
 									{#each formTypes as type (type)}
-										<option value={type}>{type}</option>
+										<option value={type}>{formNames[type]}</option>
 									{/each}
 								</select>
 							</label>
@@ -62,16 +74,19 @@
 									bind:this={nameInput}
 									bind:value={pageName}
 									autocomplete="off"
+									required
 								/>
 							</label>
 						</div>
 						<div class="actions">
-							<Popover.CloseTrigger class="btn hover:preset-tonal" aria-label="Cancel"
+							<Popover.CloseTrigger type="button" class="btn hover:preset-tonal" aria-label="Cancel"
 								>Cancel</Popover.CloseTrigger
 							>
-							<button type="button" class="btn preset-filled-brand">Add page</button>
+							<button type="submit" class="btn preset-filled-brand" disabled={!pageName.trim()}
+								>Add page</button
+							>
 						</div>
-					</div>
+					</form>
 				</Popover.Content>
 			</Popover.Positioner>
 		</Portal>

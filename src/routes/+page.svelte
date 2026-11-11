@@ -21,25 +21,60 @@
 		ChevronDown
 	} from '@lucide/svelte';
 
+	type EditorPage = { id: string; name: string; type: FormData['type'] };
+
+	const samplePages: EditorPage[] = [
+		{ id: 'action', name: 'ActionForm 1', type: 'action' },
+		{ id: 'modal', name: 'ModalForm 2', type: 'modal' },
+		{ id: 'message', name: 'MessageForm 3', type: 'message' }
+	];
+	const emptyPages: EditorPage[] = [];
+	const pageIcons = { action: Form, modal: Settings2, message: Info };
 	const emptyTextures: typeof textures = [];
 	let scene = $derived(page.url.searchParams.get('mockup'));
-	let hasPages = $derived(scene !== 'empty');
+	let localPages = $state<EditorPage[]>([]);
+	let localPagesScene = $state<string | null>();
+	let pageList: HTMLDivElement;
+	let pages = $derived(
+		localPagesScene === scene ? localPages : scene === 'empty' ? emptyPages : samplePages
+	);
+	let hasPages = $derived(pages.length > 0);
+	let pageOptions = $derived(pages.map(({ id, name }) => ({ value: id, label: name })));
 	let availableTextures = $derived(
 		scene === 'empty' || scene === 'empty-textures' ? emptyTextures : textures
 	);
-	let selectedType = $state<FormData['type']>();
+	let selectedPageId = $state<string>();
 	let selectedScene = $state<string | null>();
 	let importDialogOpen = $state(false);
 	let importReturnFocus = $state<HTMLElement | null>(null);
-	let activeForm = $derived.by(() => {
-		if (!hasPages) return null;
-		if (selectedType && selectedScene === scene) return selectedType;
-		return scene === 'no-selection' ? null : 'message';
+	let activePage = $derived.by(() => {
+		const id =
+			selectedScene === scene
+				? selectedPageId
+				: scene === 'empty' || scene === 'no-selection'
+					? undefined
+					: 'message';
+		return pages.find((entry) => entry.id === id) ?? null;
 	});
+	let activeForm = $derived(activePage?.type ?? null);
 
-	function selectForm(type: FormData['type']) {
-		selectedType = type;
+	function selectPage(id: string) {
+		selectedPageId = id;
 		selectedScene = scene;
+	}
+
+	async function createPage(draft: Omit<EditorPage, 'id'>) {
+		const entry = { ...draft, id: `page-${pages.length + 1}` };
+		if (localPagesScene !== scene) {
+			localPages = [...pages];
+			localPagesScene = scene;
+		}
+		localPages.push(entry);
+		selectPage(entry.id);
+		await tick();
+		pageList
+			.querySelector<HTMLButtonElement>('[aria-current="page"]')
+			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	async function openTextureImport(trigger: HTMLElement) {
@@ -84,49 +119,28 @@
 				<div class="panel-heading">
 					<Layers size={19} />
 					<h2 id="pages-heading">Pages</h2>
-					<span class="count">{hasPages ? 3 : 0}</span>
-					<AddPagePopover pageNumber={hasPages ? 4 : 1} />
+					<span class="count">{pages.length}</span>
+					<AddPagePopover pageNumber={pages.length + 1} onadd={createPage} />
 				</div>
-				<div class="resource-list" class:empty-resource={!hasPages}>
-					{#if hasPages}
+				<div class="resource-list" class:empty-resource={!hasPages} bind:this={pageList}>
+					{#each pages as editorPage (editorPage.id)}
+						{@const PageIcon = pageIcons[editorPage.type]}
 						<button
 							type="button"
-							class={activeForm === 'action'
+							class={activePage?.id === editorPage.id
 								? 'page-row preset-filled-brand'
 								: 'page-row hover:preset-tonal'}
-							aria-current={activeForm === 'action' ? 'page' : undefined}
-							onclick={() => selectForm('action')}
+							aria-current={activePage?.id === editorPage.id ? 'page' : undefined}
+							onclick={() => selectPage(editorPage.id)}
 						>
-							<Form size={19} />
-							<span>ActionForm 1</span>
-						</button>
-						<button
-							type="button"
-							class={activeForm === 'modal'
-								? 'page-row preset-filled-brand'
-								: 'page-row hover:preset-tonal'}
-							aria-current={activeForm === 'modal' ? 'page' : undefined}
-							onclick={() => selectForm('modal')}
-						>
-							<Settings2 size={19} />
-							<span>ModalForm 2</span>
-						</button>
-						<button
-							type="button"
-							class={activeForm === 'message'
-								? 'page-row preset-filled-brand'
-								: 'page-row hover:preset-tonal'}
-							aria-current={activeForm === 'message' ? 'page' : undefined}
-							onclick={() => selectForm('message')}
-						>
-							<Info size={19} />
-							<span>MessageForm 3</span>
+							<PageIcon size={19} class="shrink-0" />
+							<span title={editorPage.name}>{editorPage.name}</span>
 						</button>
 					{:else}
 						<EmptyState title="No pages yet">
 							{#snippet icon()}<Layers size={24} />{/snippet}
 						</EmptyState>
-					{/if}
+					{/each}
 				</div>
 			</section>
 
@@ -182,10 +196,15 @@
 			</section>
 		</aside>
 
-		<FormPreview formType={activeForm} hasTextures={availableTextures.length > 0} />
-		{#key activeForm}
+		{#key activePage?.id}
+			<FormPreview
+				formType={activeForm}
+				pageName={activePage?.name ?? ''}
+				hasTextures={availableTextures.length > 0}
+			/>
 			<FormInspector
 				formType={activeForm}
+				pages={pageOptions}
 				textures={availableTextures}
 				onImportTexture={openTextureImport}
 			/>

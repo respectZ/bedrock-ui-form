@@ -22,7 +22,7 @@
 	import OnClickPicker from './OnClickPicker.svelte';
 	import ButtonNotes from './ButtonNotes.svelte';
 	import type { DropdownElement, Form } from '#lib/model.ts';
-	import { messageForm, modalForm, pageOptions, textures as sampleTextures } from './mockup';
+	import { messageForm, modalForm, textures as sampleTextures } from './mockup';
 	import {
 		createActionElement,
 		createModalElement,
@@ -34,10 +34,12 @@
 
 	let {
 		formType,
+		pages,
 		textures = sampleTextures,
 		onImportTexture
 	}: {
 		formType: Form['type'] | null;
+		pages: readonly { value: string; label: string }[];
 		textures?: typeof sampleTextures;
 		onImportTexture: (trigger: HTMLElement) => void;
 	} = $props();
@@ -308,7 +310,7 @@
 						readonly={false}
 						onvaluechange={(value) => (formDrafts.message.btn1 = value)}
 					/>
-					<OnClickPicker buttonLabel="Button 1" pages={pageOptions} />
+					<OnClickPicker buttonLabel="Button 1" {pages} />
 					<ButtonNotes buttonLabel="Button 1" />
 					<PropertyField
 						label="Button 2 text"
@@ -316,7 +318,7 @@
 						readonly={false}
 						onvaluechange={(value) => (formDrafts.message.btn2 = value)}
 					/>
-					<OnClickPicker buttonLabel="Button 2" pages={pageOptions} />
+					<OnClickPicker buttonLabel="Button 2" {pages} />
 					<ButtonNotes buttonLabel="Button 2" />
 				</div>
 			</section>
@@ -371,7 +373,7 @@
 									<TexturePicker {textures} selectedPath={element.icon} {onImportTexture} />
 									<OnClickPicker
 										buttonLabel={element.name}
-										pages={pageOptions}
+										{pages}
 										bind:action={element.action}
 										bind:targetPage={element.targetPage}
 									/>
