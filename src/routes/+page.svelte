@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { AppBar, Menu, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
 	import AddPagePopover from '../components/editor/AddPagePopover.svelte';
 	import PageList from '../components/editor/PageList.svelte';
 	import EmptyState from '../components/editor/EmptyState.svelte';
-	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
+	import ImportTextureDialog, {
+		type TextureImport
+	} from '../components/editor/ImportTextureDialog.svelte';
 	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
@@ -24,6 +26,10 @@
 	]);
 	const emptyPages: EditorPage[] = [];
 	const emptyTextures: typeof textures = [];
+	let localTextures = $state<typeof textures>([]);
+	let localTexturesScene = $state<string | null>();
+	const importedTextureUrls: string[] = [];
+	onDestroy(releaseImportedTextureUrls);
 	let scene = $derived(page.url.searchParams.get('mockup'));
 	let localPages = $state<EditorPage[]>([]);
 	let localPagesScene = $state<string | null>();
@@ -33,9 +39,10 @@
 		localPagesScene === scene ? localPages : scene === 'empty' ? emptyPages : samplePages
 	);
 	let pageOptions = $derived(pages.map(({ id, name }) => ({ value: id, label: name })));
-	let availableTextures = $derived(
+	let sceneTextures = $derived(
 		scene === 'empty' || scene === 'empty-textures' ? emptyTextures : textures
 	);
+	let availableTextures = $derived(localTexturesScene === scene ? localTextures : sceneTextures);
 	let selectedPageId = $state<string>();
 	let selectedScene = $state<string | null>();
 	let importDialogOpen = $state(false);
@@ -178,6 +185,22 @@
 		await tick();
 		importDialogOpen = true;
 	}
+
+	function releaseImportedTextureUrls() {
+		for (const url of importedTextureUrls) URL.revokeObjectURL(url);
+		importedTextureUrls.length = 0;
+	}
+
+	function importTexture({ file, name, path }: TextureImport) {
+		if (localTexturesScene !== scene) {
+			releaseImportedTextureUrls();
+			localTextures = [...sceneTextures];
+			localTexturesScene = scene;
+		}
+		const src = URL.createObjectURL(file);
+		importedTextureUrls.push(src);
+		localTextures.push({ name, path, src });
+	}
 </script>
 
 <svelte:head>
@@ -286,7 +309,7 @@
 			<FormPreview
 				formType={activeForm}
 				pageName={activePage?.name ?? ''}
-				hasTextures={availableTextures.length > 0}
+				hasTextures={sceneTextures.length > 0}
 			/>
 			<FormInspector
 				bind:draft={
@@ -301,7 +324,12 @@
 			/>
 		{/key}
 	</main>
-	<ImportTextureDialog bind:open={importDialogOpen} returnFocusTo={importReturnFocus} />
+	<ImportTextureDialog
+		bind:open={importDialogOpen}
+		returnFocusTo={importReturnFocus}
+		textures={availableTextures}
+		onimport={importTexture}
+	/>
 	<DeletePageDialog
 		bind:open={deleteDialogOpen}
 		pageName={pageToDelete?.name ?? ''}
@@ -396,6 +424,7 @@
 	}
 	.texture-row img {
 		image-rendering: pixelated;
+		object-fit: contain;
 	}
 	.texture-path {
 		color: var(--color-surface-400);

@@ -149,6 +149,7 @@
 	img {
 		flex-shrink: 0;
 		image-rendering: pixelated;
+		object-fit: contain;
 	}
 	.texture-path {
 		overflow: hidden;

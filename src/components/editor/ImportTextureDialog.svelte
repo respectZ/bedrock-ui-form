@@ -1,3 +1,7 @@
+<script module lang="ts">
+	export type TextureImport = { file: File; name: string; path: string };
+</script>
+
 <script lang="ts">
 	import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
 	import { ImageOff, X } from '@lucide/svelte';
@@ -5,17 +9,45 @@
 	type Props = {
 		open: boolean;
 		returnFocusTo: HTMLElement | null;
+		textures: readonly { path: string }[];
+		onimport: (texture: TextureImport) => void;
 	};
 
-	let { open = $bindable(), returnFocusTo }: Props = $props();
+	let { open = $bindable(), returnFocusTo, textures, onimport }: Props = $props();
 	let selectedFile = $state<File>();
 	let previewUrl = $state<string>();
 	let textureName = $state('');
 	let texturePath = $state('');
+	let previewLoaded = $state(false);
+	let previewFailed = $state(false);
+	const id = $props.id();
+	let fileError = $derived(
+		selectedFile &&
+			(selectedFile.type ? selectedFile.type !== 'image/png' : !/\.png$/i.test(selectedFile.name))
+			? 'Choose a PNG image.'
+			: previewFailed
+				? 'This PNG could not be previewed. Choose another file.'
+				: ''
+	);
+	let pathError = $derived(
+		textures.some((texture) => texture.path === texturePath.trim())
+			? 'A texture already uses this path.'
+			: ''
+	);
+	let canImport = $derived(
+		selectedFile &&
+			previewLoaded &&
+			!fileError &&
+			textureName.trim() &&
+			texturePath.trim() &&
+			!pathError
+	);
 	let fileInput: HTMLInputElement;
 	let chooseButton: HTMLButtonElement;
 
 	$effect(() => {
+		previewLoaded = false;
+		previewFailed = false;
 		if (!selectedFile) {
 			previewUrl = undefined;
 			return;
@@ -44,6 +76,13 @@
 			if (fileInput) fileInput.value = '';
 		}
 	}
+
+	function confirmImport(event: SubmitEvent) {
+		event.preventDefault();
+		if (!selectedFile || !canImport) return;
+		onimport({ file: selectedFile, name: textureName.trim(), path: texturePath.trim() });
+		handleOpenChange({ open: false });
+	}
 </script>
 
 <Dialog
@@ -56,78 +95,107 @@
 		<Dialog.Backdrop class="texture-import-backdrop" />
 		<Dialog.Positioner class="texture-import-positioner">
 			<Dialog.Content class="texture-import-dialog">
-				<div class="dialog-heading">
-					<Dialog.Title class="text-sm font-semibold">Import texture</Dialog.Title>
-					<Dialog.CloseTrigger class="dialog-close" aria-label="Close import texture dialog">
-						<X size={17} />
-					</Dialog.CloseTrigger>
-				</div>
-				<Dialog.Description class="sr-only">
-					Choose a PNG and edit its name and Minecraft texture path.
-				</Dialog.Description>
+				<form onsubmit={confirmImport}>
+					<div class="dialog-heading">
+						<Dialog.Title class="text-sm font-semibold">Import texture</Dialog.Title>
+						<Dialog.CloseTrigger
+							type="button"
+							class="dialog-close"
+							aria-label="Close import texture dialog"
+						>
+							<X size={17} />
+						</Dialog.CloseTrigger>
+					</div>
+					<Dialog.Description class="sr-only">
+						Choose a PNG and edit its name and Minecraft texture path.
+					</Dialog.Description>
 
-				<div class="dialog-body">
-					<div class="file-field">
-						<span class="field-label">PNG file</span>
-						<div class="file-row">
-							<div class="thumbnail">
-								{#if previewUrl}
-									<img src={previewUrl} alt="Texture preview" width="64" height="64" />
-								{:else}
-									<ImageOff size={26} />
-								{/if}
+					<div class="dialog-body">
+						<div class="file-field">
+							<span class="field-label">PNG file</span>
+							<div class="file-row">
+								<div class="thumbnail">
+									{#if previewUrl && !fileError}
+										{#key previewUrl}
+											<img
+												src={previewUrl}
+												alt="Texture preview"
+												width="64"
+												height="64"
+												onload={() => (previewLoaded = true)}
+												onerror={() => (previewFailed = true)}
+											/>
+										{/key}
+									{:else}
+										<ImageOff size={26} />
+									{/if}
+								</div>
+								<div class="file-details">
+									<span class="file-name" title={selectedFile?.name}>
+										{selectedFile?.name ?? 'No file selected'}
+									</span>
+									<button
+										type="button"
+										class="choose-button hover:preset-tonal"
+										bind:this={chooseButton}
+										aria-describedby={fileError ? `${id}-file-error` : undefined}
+										onclick={() => fileInput.click()}>Choose PNG</button
+									>
+									<input
+										type="file"
+										accept="image/png,.png"
+										aria-label="PNG file"
+										bind:this={fileInput}
+										aria-invalid={fileError ? true : undefined}
+										aria-describedby={fileError ? `${id}-file-error` : undefined}
+										onchange={chooseFile}
+										hidden
+									/>
+								</div>
 							</div>
-							<div class="file-details">
-								<span class="file-name" title={selectedFile?.name}>
-									{selectedFile?.name ?? 'No file selected'}
-								</span>
-								<button
-									type="button"
-									class="choose-button hover:preset-tonal"
-									bind:this={chooseButton}
-									onclick={() => fileInput.click()}>Choose PNG</button
-								>
-								<input
-									type="file"
-									accept="image/png,.png"
-									aria-label="PNG file"
-									bind:this={fileInput}
-									onchange={chooseFile}
-									hidden
-								/>
-							</div>
+							{#if fileError}
+								<p id={`${id}-file-error`} class="field-error">{fileError}</p>
+							{/if}
+						</div>
+
+						<label class="property-field">
+							<span class="field-label">Name</span>
+							<input
+								class="input"
+								bind:value={textureName}
+								placeholder="Amethyst Shard"
+								autocomplete="off"
+								required
+							/>
+						</label>
+						<div class="property-field">
+							<label for={`${id}-path`} class="field-label">Texture path</label>
+							<input
+								class="input"
+								id={`${id}-path`}
+								bind:value={texturePath}
+								placeholder="textures/items/amethyst_shard.png"
+								autocomplete="off"
+								spellcheck="false"
+								required
+								aria-invalid={pathError ? true : undefined}
+								aria-describedby={pathError ? `${id}-path-error` : undefined}
+							/>
+							{#if pathError}
+								<p id={`${id}-path-error`} class="field-error">{pathError}</p>
+							{/if}
 						</div>
 					</div>
 
-					<label class="property-field">
-						<span class="field-label">Name</span>
-						<input
-							class="input"
-							bind:value={textureName}
-							placeholder="Amethyst Shard"
-							autocomplete="off"
-						/>
-					</label>
-					<label class="property-field">
-						<span class="field-label">Texture path</span>
-						<input
-							class="input"
-							bind:value={texturePath}
-							placeholder="textures/items/amethyst_shard.png"
-							autocomplete="off"
-							spellcheck="false"
-						/>
-					</label>
-				</div>
-
-				<div class="dialog-actions">
-					<Dialog.CloseTrigger class="btn hover:preset-tonal" aria-label="Cancel"
-						>Cancel</Dialog.CloseTrigger
-					>
-					<button type="button" class="btn preset-filled-brand" disabled={!selectedFile}
-						>Import</button
-					>
-				</div>
+					<div class="dialog-actions">
+						<Dialog.CloseTrigger type="button" class="btn hover:preset-tonal" aria-label="Cancel"
+							>Cancel</Dialog.CloseTrigger
+						>
+						<button type="submit" class="btn preset-filled-brand" disabled={!canImport}
+							>Import</button
+						>
+					</div>
+				</form>
 			</Dialog.Content>
 		</Dialog.Positioner>
 	</Portal>
@@ -200,6 +268,11 @@
 	.field-label {
 		color: var(--color-surface-300);
 	}
+	.field-error {
+		color: var(--color-error-400);
+		font-size: 11px;
+		line-height: 1.5;
+	}
 	.file-row {
 		display: flex;
 		align-items: center;
@@ -250,6 +323,9 @@
 		background: var(--color-surface-950);
 		font: inherit;
 		line-height: 1.5;
+	}
+	.property-field input[aria-invalid='true'] {
+		border-color: var(--color-error-400);
 	}
 	.dialog-actions {
 		display: flex;
