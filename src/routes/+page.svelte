@@ -8,6 +8,7 @@
 	import RenamePagePopover from '../components/editor/RenamePagePopover.svelte';
 	import EmptyState from '../components/editor/EmptyState.svelte';
 	import ImportTextureDialog from '../components/editor/ImportTextureDialog.svelte';
+	import DeletePageDialog from '../components/editor/DeletePageDialog.svelte';
 	import type { Form as FormData } from '#lib/model.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { textures } from '../components/editor/mockup';
@@ -20,10 +21,13 @@
 		Info,
 		X,
 		PenLine,
+		Copy,
+		Trash2,
 		ChevronDown
 	} from '@lucide/svelte';
 
 	type EditorPage = { id: string; name: string; type: FormData['type']; draft: PageDraft };
+	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
 
 	const samplePages = $state<EditorPage[]>([
 		{ id: 'action', name: 'ActionForm 1', type: 'action', draft: createPageDraft('action') },
@@ -36,6 +40,7 @@
 	let scene = $derived(page.url.searchParams.get('mockup'));
 	let localPages = $state<EditorPage[]>([]);
 	let localPagesScene = $state<string | null>();
+	let nextPageId = 1;
 	let pageList: HTMLDivElement;
 	let pages = $derived(
 		localPagesScene === scene ? localPages : scene === 'empty' ? emptyPages : samplePages
@@ -49,6 +54,12 @@
 	let selectedScene = $state<string | null>();
 	let importDialogOpen = $state(false);
 	let importReturnFocus = $state<HTMLElement | null>(null);
+	let deleteDialogOpen = $state(false);
+	let pageToDelete = $state<EditorPage | null>(null);
+	let deleteReturnFocus = $state<HTMLElement | null>(null);
+	let deleteLinkCount = $derived(
+		deleteDialogOpen && pageToDelete ? countPageLinks(pageToDelete.id) : 0
+	);
 	let activePage = $derived.by(() => {
 		const id =
 			selectedScene === scene
@@ -60,23 +71,114 @@
 	});
 	let activeForm = $derived(activePage?.type ?? null);
 
-	function selectPage(id: string) {
+	function selectPage(id: string | undefined) {
 		selectedPageId = id;
 		selectedScene = scene;
 	}
 
-	async function createPage(page: Pick<EditorPage, 'name' | 'type'>) {
-		const entry = { ...page, id: `page-${pages.length + 1}`, draft: createPageDraft(page.type) };
+	function prepareLocalPages() {
 		if (localPagesScene !== scene) {
 			localPages = [...pages];
+			nextPageId = localPages.length + 1;
 			localPagesScene = scene;
 		}
-		localPages.push(entry);
-		selectPage(entry.id);
+	}
+
+	async function insertPage(entry: Omit<EditorPage, 'id'>, index = pages.length) {
+		prepareLocalPages();
+		const createdPage = { ...entry, id: `page-${nextPageId++}` };
+		localPages.splice(index, 0, createdPage);
+		selectPage(createdPage.id);
 		await tick();
-		pageList
-			.querySelector<HTMLButtonElement>('[aria-current="page"]')
-			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		const selectedRow = pageList.querySelector<HTMLButtonElement>('[aria-current="page"]');
+		selectedRow?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		return selectedRow;
+	}
+
+	function createPage(page: Pick<EditorPage, 'name' | 'type'>) {
+		return insertPage({
+			...page,
+			draft: createPageDraft(page.type)
+		});
+	}
+
+	async function duplicatePage(source: EditorPage) {
+		const copy = $state.snapshot(source);
+		const baseName = `${source.name} copy`;
+		copy.name = baseName;
+		let suffix = 2;
+		while (pages.some((entry) => entry.name === copy.name)) {
+			copy.name = `${baseName} ${suffix++}`;
+		}
+		const sourceIndex = pages.findIndex((entry) => entry.id === source.id);
+		const selectedRow = await insertPage(copy, sourceIndex + 1);
+		selectedRow?.focus({ preventScroll: true });
+	}
+
+	function linksToPage(button: ButtonTarget, id: string) {
+		return button.action === 'Open page' && button.targetPage === id;
+	}
+
+	function countPageLinks(id: string) {
+		let count = 0;
+		for (const entry of pages) {
+			if (entry.id === id) continue;
+			if (entry.type === 'message') {
+				if (linksToPage(entry.draft.button1, id)) count += 1;
+				if (linksToPage(entry.draft.button2, id)) count += 1;
+			} else if (entry.type === 'action') {
+				for (const element of entry.draft.actionElements) {
+					if (element.type === 'button' && linksToPage(element, id)) count += 1;
+				}
+			}
+		}
+		return count;
+	}
+
+	function clearPageTarget(button: ButtonTarget, id: string) {
+		if (button.targetPage !== id) return;
+		button.targetPage = '';
+		if (button.action === 'Open page') button.action = 'No action';
+	}
+
+	function openPageDeletion(entry: EditorPage, trigger: HTMLElement) {
+		pageToDelete = entry;
+		deleteReturnFocus = trigger;
+		deleteDialogOpen = true;
+	}
+
+	async function confirmPageDeletion() {
+		if (!pageToDelete) return;
+		const id = pageToDelete.id;
+		const index = pages.findIndex((entry) => entry.id === id);
+		if (index < 0) return;
+		const wasSelected = activePage?.id === id;
+
+		prepareLocalPages();
+		localPages.splice(index, 1);
+		for (const entry of localPages) {
+			if (entry.type === 'message') {
+				clearPageTarget(entry.draft.button1, id);
+				clearPageTarget(entry.draft.button2, id);
+			} else if (entry.type === 'action') {
+				for (const element of entry.draft.actionElements) {
+					if (element.type === 'button') clearPageTarget(element, id);
+				}
+			}
+		}
+		if (wasSelected) {
+			selectPage(localPages[Math.min(index, localPages.length - 1)]?.id);
+		}
+
+		await tick();
+		const rows = pageList.querySelectorAll<HTMLButtonElement>('.page-row');
+		deleteReturnFocus =
+			pageList.querySelector<HTMLButtonElement>('[aria-current="page"]') ??
+			rows[Math.min(index, rows.length - 1)] ??
+			pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button') ??
+			null;
+		deleteReturnFocus?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		deleteDialogOpen = false;
 	}
 
 	async function openTextureImport(trigger: HTMLElement) {
@@ -141,10 +243,28 @@
 								<PageIcon size={19} class="shrink-0" />
 								<span title={editorPage.name}>{editorPage.name}</span>
 							</button>
+							<button
+								type="button"
+								class="page-action hover:preset-tonal"
+								aria-label={`Duplicate ${editorPage.name}`}
+								title={`Duplicate ${editorPage.name}`}
+								onclick={() => duplicatePage(editorPage)}
+							>
+								<Copy size={14} />
+							</button>
 							<RenamePagePopover
 								name={editorPage.name}
 								onrename={(name) => (editorPage.name = name)}
 							/>
+							<button
+								type="button"
+								class="page-action delete-page hover:preset-tonal"
+								aria-label={`Delete ${editorPage.name}`}
+								title={`Delete ${editorPage.name}`}
+								onclick={(event) => openPageDeletion(editorPage, event.currentTarget)}
+							>
+								<Trash2 size={14} />
+							</button>
 						</div>
 					{:else}
 						<EmptyState title="No pages yet">
@@ -226,6 +346,13 @@
 		{/key}
 	</main>
 	<ImportTextureDialog bind:open={importDialogOpen} returnFocusTo={importReturnFocus} />
+	<DeletePageDialog
+		bind:open={deleteDialogOpen}
+		pageName={pageToDelete?.name ?? ''}
+		linkCount={deleteLinkCount}
+		returnFocusTo={deleteReturnFocus}
+		onconfirm={confirmPageDeletion}
+	/>
 </div>
 
 <style>
@@ -315,6 +442,20 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.page-action {
+		display: grid;
+		width: 30px;
+		height: 30px;
+		flex-shrink: 0;
+		place-items: center;
+		border-radius: 4px;
+		padding: 0;
+	}
+	.delete-page:hover,
+	.delete-page:focus-visible {
+		background: var(--color-surface-950);
+		color: var(--color-error-400);
 	}
 	.texture-row {
 		display: flex;
