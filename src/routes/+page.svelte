@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { AppBar } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import FormPreview from '../components/editor/FormPreview.svelte';
 	import FormInspector from '../components/editor/FormInspector.svelte';
@@ -16,6 +16,17 @@
 	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
 	import FileMenu, { type FileAction } from '../components/editor/FileMenu.svelte';
 	import ExportDialog from '../components/editor/ExportDialog.svelte';
+	import SaveProjectDialog from '../components/editor/SaveProjectDialog.svelte';
+	import ConfirmProjectDialog from '../components/editor/ConfirmProjectDialog.svelte';
+	import { encodeProjectFile, decodeProjectFile } from '#lib/project-file.ts';
+	import { ProjectRecovery } from '#lib/project-recovery.ts';
+	import {
+		fileSaveSupported,
+		safeFileStem,
+		writeProjectFile,
+		downloadBlob,
+		type ProjectFileHandle
+	} from '#lib/browser-files.ts';
 	import RenameTexturePopover, {
 		type TextureRename
 	} from '../components/editor/RenameTexturePopover.svelte';
@@ -88,6 +99,205 @@
 					}
 				]
 	);
+	const recovery = new ProjectRecovery();
+	let ready = $state(untrack(() => scene !== null));
+	let recoveryEnabled = $state(false);
+	let localDraftSaved = $state(false);
+	let fileName = $state('');
+	let fileHandle = $state.raw<ProjectFileHandle>();
+	let canWriteFile = $state(false);
+	let fileBusy = $state(false);
+	let saveDialogOpen = $state(false);
+	let saveAs = $state(false);
+	let saveError = $state('');
+	let fileReturnFocus = $state<HTMLElement | null>(null);
+	let projectFileInput = $state<HTMLInputElement>()!;
+	let pendingOpen = $state.raw<{
+		project: ProjectDocument;
+		assets: ProjectAssets;
+		filename: string;
+	} | null>(null);
+	let operationError = $state<{ title: string; message: string } | null>(null);
+	let operationStatus = $state('');
+	let disposed = false;
+	let lastRecoverySerialized = '';
+	let lastRecoveryFilename = '';
+	let lastRecoverySaved: string | null = null;
+	let fileStatus = $derived(
+		!ready
+			? 'Loading local draft…'
+			: `${dirty ? 'Unsaved changes' : 'No unsaved changes'}${localDraftSaved ? ' · Local draft saved' : ''}${operationStatus ? ` · ${operationStatus}` : ''}`
+	);
+
+	onMount(() => {
+		canWriteFile = fileSaveSupported();
+		if (scene !== null) return;
+		void (async () => {
+			try {
+				const restored = await recovery.load();
+				if (disposed) {
+					restored?.assets.dispose();
+					return;
+				}
+				if (restored) {
+					await replaceProject(
+						restored.project,
+						restored.assets,
+						restored.project.metadata.entryPageId || restored.project.pages[0]?.id
+					);
+					savedContent = restored.savedContent;
+					fileName = restored.filename;
+					lastRecoverySerialized = JSON.stringify(restored.project);
+					lastRecoveryFilename = restored.filename;
+					lastRecoverySaved = restored.savedContent;
+					localDraftSaved = true;
+					operationStatus = 'Recovered local draft';
+				}
+				recoveryEnabled = true;
+			} catch (error) {
+				if (!disposed)
+					operationError = {
+						title: 'Local recovery unavailable',
+						message:
+							error instanceof Error
+								? error.message
+								: 'Browser storage could not be opened. Save a project copy to keep your work.'
+					};
+			} finally {
+				if (!disposed) ready = true;
+			}
+		})();
+	});
+	onDestroy(() => {
+		disposed = true;
+		pendingOpen?.assets.dispose();
+		recovery.close();
+	});
+
+	$effect(() => {
+		const serialized = serializedProject;
+		const owner = assets;
+		const info = { savedContent, filename: fileName };
+		if (!ready || !recoveryEnabled || scene !== null) return;
+		if (
+			serialized === lastRecoverySerialized &&
+			info.filename === lastRecoveryFilename &&
+			info.savedContent === lastRecoverySaved
+		)
+			return;
+		localDraftSaved = false;
+		const timer = setTimeout(() => {
+			void recovery
+				.save(serialized, owner, info)
+				.then(() => {
+					lastRecoverySerialized = serialized;
+					lastRecoveryFilename = info.filename;
+					lastRecoverySaved = info.savedContent;
+					if (!disposed && serializedProject === serialized) localDraftSaved = true;
+				})
+				.catch((error) => {
+					if (!disposed) {
+						operationStatus = `Local recovery failed: ${error instanceof Error ? error.message : 'browser storage error'}`;
+						recoveryEnabled = false;
+					}
+				});
+		}, 250);
+		return () => clearTimeout(timer);
+	});
+
+	function beforeUnload(event: BeforeUnloadEvent) {
+		if (dirty && ready && scene === null) {
+			event.preventDefault();
+			event.returnValue = '';
+		}
+	}
+
+	function fileKeydown(event: KeyboardEvent) {
+		if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+		event.preventDefault();
+		if (
+			!ready ||
+			fileBusy ||
+			projectDialog ||
+			saveDialogOpen ||
+			exportDialogOpen ||
+			pendingOpen ||
+			operationError
+		)
+			return;
+		void handleFileAction(
+			event.shiftKey ? 'save-as' : 'save',
+			document.querySelector<HTMLElement>('.file-menu-trigger')!
+		);
+	}
+
+	async function saveProject(method: 'file' | 'download', filename: string) {
+		if (fileBusy) return;
+		fileBusy = true;
+		saveError = '';
+		const serialized = serializedProject;
+		const snapshot = project;
+		try {
+			const blob = await encodeProjectFile(snapshot, assets);
+			if (method === 'file') {
+				const handle = await writeProjectFile(blob, filename, saveAs ? undefined : fileHandle);
+				if (project.id === snapshot.id) {
+					fileHandle = handle;
+					fileName = handle.name;
+					savedContent = serialized;
+					operationStatus = `Saved ${handle.name}`;
+				}
+			} else {
+				downloadBlob(blob, filename);
+				if (project.id === snapshot.id) operationStatus = `Download requested: ${filename}`;
+			}
+			saveDialogOpen = false;
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') return;
+			saveError = error instanceof Error ? error.message : 'The project could not be saved.';
+			if (!saveDialogOpen) operationError = { title: 'Could not save project', message: saveError };
+		} finally {
+			fileBusy = false;
+		}
+	}
+
+	async function readProjectFile(event: Event & { currentTarget: HTMLInputElement }) {
+		const file = event.currentTarget.files?.[0];
+		event.currentTarget.value = '';
+		if (!file) return;
+		fileBusy = true;
+		try {
+			const loaded = await decodeProjectFile(file);
+			pendingOpen = { ...loaded, filename: file.name };
+			if (!dirty) await acceptOpenProject();
+		} catch (error) {
+			operationError = {
+				title: 'Could not open project',
+				message: error instanceof Error ? error.message : 'Choose a readable .bui-project file.'
+			};
+		} finally {
+			fileBusy = false;
+		}
+	}
+
+	function cancelOpenProject() {
+		pendingOpen?.assets.dispose();
+		pendingOpen = null;
+	}
+
+	async function acceptOpenProject() {
+		if (!pendingOpen) return;
+		const loaded = pendingOpen;
+		pendingOpen = null;
+		await replaceProject(
+			loaded.project,
+			loaded.assets,
+			loaded.project.metadata.entryPageId || loaded.project.pages[0]?.id
+		);
+		savedContent = JSON.stringify(loaded.project);
+		fileName = loaded.filename;
+		operationStatus = `Opened ${loaded.filename}`;
+	}
 
 	$effect(() => {
 		const nextScene = scene;
@@ -123,13 +333,28 @@
 		selectedPageId = selectedId;
 		selectedElements.clear();
 		savedContent = null;
+		fileName = '';
+		fileHandle = undefined;
+		operationStatus = '';
 		await tick();
 		previousAssets.dispose();
 	}
 
 	async function handleFileAction(action: FileAction, trigger: HTMLElement) {
+		if (fileBusy || !ready) return;
+		fileReturnFocus = trigger;
 		if (action === 'new') return openProjectDialog('create', trigger);
-		if (action === 'export') {
+		if (action === 'open') {
+			projectFileInput.click();
+			return;
+		}
+		if (action === 'save' || action === 'save-as') {
+			saveAs = action === 'save-as';
+			if (fileHandle && !saveAs) return saveProject('file', fileHandle.name);
+			saveError = '';
+			await tick();
+			saveDialogOpen = true;
+		} else if (action === 'export') {
 			exportReturnFocus = trigger;
 			await tick();
 			exportDialogOpen = true;
@@ -148,13 +373,22 @@
 	}
 
 	async function applyProjectMetadata(metadata: ProjectMetadata) {
-		if (projectDialog === 'create') {
-			await replaceProject(createProjectDocument(metadata), new ProjectAssets());
-			projectReturnFocus =
-				pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button') ??
-				null;
-		} else project.metadata = metadata;
-		projectDialog = null;
+		try {
+			if (projectDialog === 'create') {
+				if (recoveryEnabled && scene === null) await recovery.clear();
+				await replaceProject(createProjectDocument(metadata), new ProjectAssets());
+				projectReturnFocus =
+					pageList.parentElement?.querySelector<HTMLButtonElement>('.add-page-control button') ??
+					null;
+			} else project.metadata = metadata;
+			projectDialog = null;
+		} catch (error) {
+			operationError = {
+				title: 'Could not replace project',
+				message:
+					error instanceof Error ? error.message : 'The local recovery draft could not be cleared.'
+			};
+		}
 	}
 
 	function selectPage(id: string | undefined) {
@@ -342,17 +576,25 @@
 	}
 </script>
 
+<svelte:window onbeforeunload={beforeUnload} onkeydown={fileKeydown} />
+
 <svelte:head>
 	<title>bedrock-ui-form</title>
 	<meta name="description" content="Minecraft Bedrock form editor mockup." />
 </svelte:head>
 
-<div class="editor flex h-dvh w-full flex-col overflow-hidden">
+<div
+	class="editor flex h-dvh w-full flex-col overflow-hidden"
+	inert={!ready}
+	data-project-ready={ready}
+>
 	<AppBar class="editor-appbar">
 		<AppBar.Toolbar class="editor-toolbar flex items-center justify-start gap-2">
 			<AppBar.Headline class="mr-5 text-xl font-bold">bedrock-ui-form</AppBar.Headline>
 			<FileMenu
-				status={dirty ? 'Unsaved changes' : 'Saved to project file'}
+				status={fileBusy ? 'Preparing project file…' : fileStatus}
+				persistenceAvailable={ready && !fileBusy}
+				busy={fileBusy}
 				onaction={handleFileAction}
 			/>
 			<button
@@ -493,6 +735,45 @@
 			returnFocusTo={exportReturnFocus}
 			onclose={() => (exportDialogOpen = false)}
 			onissue={showExportIssue}
+		/>
+	{/if}
+	<input
+		type="file"
+		accept=".bui-project,application/zip"
+		aria-label="Project file"
+		bind:this={projectFileInput}
+		onchange={readProjectFile}
+		hidden
+	/>
+	{#if saveDialogOpen}
+		<SaveProjectDialog
+			suggestedName={saveAs || !fileName
+				? `${safeFileStem(projectMetadata.name)}.bui-project`
+				: fileName}
+			{canWriteFile}
+			busy={fileBusy}
+			error={saveError}
+			returnFocusTo={fileReturnFocus}
+			onclose={() => (saveDialogOpen = false)}
+			onsave={saveProject}
+		/>
+	{/if}
+	{#if pendingOpen}
+		<ConfirmProjectDialog
+			title={`Open ${pendingOpen.project.metadata.name}?`}
+			message="Opening this project replaces the current pages, textures and unsaved edits."
+			confirmLabel="Discard and open"
+			returnFocusTo={fileReturnFocus}
+			onclose={cancelOpenProject}
+			onconfirm={acceptOpenProject}
+		/>
+	{/if}
+	{#if operationError}
+		<ConfirmProjectDialog
+			title={operationError.title}
+			message={operationError.message}
+			returnFocusTo={fileReturnFocus}
+			onclose={() => (operationError = null)}
 		/>
 	{/if}
 	<ImportTextureDialog

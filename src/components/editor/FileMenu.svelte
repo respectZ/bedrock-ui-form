@@ -8,10 +8,12 @@
 	let {
 		status,
 		persistenceAvailable = false,
+		busy = false,
 		onaction
 	}: {
 		status: string;
 		persistenceAvailable?: boolean;
+		busy?: boolean;
 		onaction: (action: FileAction, trigger: HTMLElement) => void;
 	} = $props();
 	const select = (action: FileAction) =>
@@ -19,7 +21,9 @@
 </script>
 
 <Menu>
-	<Menu.Trigger class="file-menu-trigger btn w-fit">File <ChevronDown size={14} /></Menu.Trigger>
+	<Menu.Trigger class="file-menu-trigger btn w-fit" disabled={busy}
+		>File <ChevronDown size={14} /></Menu.Trigger
+	>
 	<Portal
 		><Menu.Positioner
 			><Menu.Content>
