@@ -17,7 +17,7 @@ test('project metadata edits and independent projects do not change or share pac
 	assert.equal(
 		new Set([first.id, second.id, ...Object.values(first.packs), ...Object.values(second.packs)])
 			.size,
-		10
+		12
 	);
 });
 

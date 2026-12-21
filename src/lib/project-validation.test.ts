@@ -30,14 +30,21 @@ function project(pages = [page('entry')]): ProjectDocument {
 	return {
 		schemaVersion: 1,
 		id: 'project',
-		packs: { behavior: 'b', script: 's', resources: 'r', resourcesModule: 'm' },
+		packs: {
+			behavior: 'b',
+			behaviorModule: 'bm',
+			script: 's',
+			resources: 'r',
+			resourcesModule: 'm'
+		},
 		metadata: {
 			name: 'Project',
 			namespace: 'project',
 			description: '',
 			version: '1.0.0',
 			entryPageId: 'entry',
-			targetVersion: '1.26.60'
+			targetVersion: '1.26.60',
+			hashSeed: 0
 		},
 		pages,
 		textures: [],

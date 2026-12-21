@@ -1,6 +1,6 @@
 <script module lang="ts">
 	export type FileAction =
-		'new' | 'open' | 'save' | 'save-as' | 'export' | 'undo' | 'redo' | 'guide';
+		'new' | 'open' | 'save' | 'save-as' | 'export' | 'export-source' | 'undo' | 'redo';
 </script>
 
 <script lang="ts">
@@ -50,8 +50,9 @@
 				>
 				<Menu.Separator />
 				<Menu.Item value="export" onclick={() => select('export')}>Export as .mcaddon…</Menu.Item>
-				<Menu.Separator />
-				<Menu.Item value="guide" onclick={() => select('guide')}>Use in Minecraft…</Menu.Item>
+				<Menu.Item value="export-source" onclick={() => select('export-source')}
+					>Export packs + TypeScript (.zip)…</Menu.Item
+				>
 				<div class="file-status" role="status">{status}</div>
 			</Menu.Content></Menu.Positioner
 		></Portal

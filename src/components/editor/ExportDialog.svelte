@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
+	import type { BedrockExportFormat } from '#lib/bedrock/project.ts';
 	import type { ProjectMetadata } from '#lib/project-metadata.ts';
 	import type { ProjectIssue } from '#lib/project-issues.ts';
 
 	let {
+		format,
 		metadata,
 		pageCount,
 		textureCount,
@@ -14,6 +16,7 @@
 		onissue,
 		onexport
 	}: {
+		format: BedrockExportFormat;
 		metadata: ProjectMetadata;
 		pageCount: number;
 		textureCount: number;
@@ -29,6 +32,7 @@
 	let closeButton = $state<HTMLButtonElement>()!;
 	let blocked = $derived(issues.some((issue) => issue.severity === 'error'));
 	let sameVersion = $derived(previousVersion === metadata.version.split('.').map(Number).join('.'));
+	let label = $derived(format === 'mcaddon' ? 'Export .mcaddon' : 'Export packs + TypeScript');
 	async function generate() {
 		if (blocked || stage === 'working') return;
 		stage = 'working';
@@ -54,11 +58,16 @@
 		><Dialog.Backdrop class="export-dialog-backdrop" /><Dialog.Positioner
 			class="export-dialog-positioner"
 			><Dialog.Content class="export-dialog">
-				<Dialog.Title class="export-dialog-heading">Export .mcaddon</Dialog.Title>
+				<Dialog.Title class="export-dialog-heading">{label}</Dialog.Title>
 				<Dialog.Description class="sr-only"
 					>Review project compatibility before generating Minecraft packs.</Dialog.Description
 				>
 				<div class="export-dialog-body">
+					{#if format === 'mcaddon'}
+						<p class="export-help">
+							Use it with command <code>/{metadata.namespace}:open [page]</code>.
+						</p>
+					{/if}
 					<dl>
 						<dt>Project</dt>
 						<dd>{metadata.name}</dd>
@@ -83,11 +92,6 @@
 									>
 								</li>{/each}
 						</ul>{:else}<p>No blocking issues.</p>{/if}
-					<p class="export-help" class:version-warning={sameVersion}>
-						{sameVersion
-							? 'This version was generated in this session. Increase Version before importing an update.'
-							: 'For an update, increase Version before importing again. Pack identities stay unchanged.'}
-					</p>
 					{#if stage === 'working'}<p role="status">
 							Generating Minecraft packs…
 						</p>{:else if stage === 'complete'}<p role="status">
@@ -105,7 +109,7 @@
 						type="button"
 						class="btn preset-filled-brand"
 						disabled={blocked || stage === 'working'}
-						onclick={generate}>Export .mcaddon</button
+						onclick={generate}>{label}</button
 					>
 				</div>
 			</Dialog.Content></Dialog.Positioner

@@ -46,10 +46,12 @@ function createDocument(): ProjectDocument {
 			description: 'A travel project',
 			version: '1.2.3',
 			entryPageId: 'destination',
-			targetVersion: '1.21.100'
+			targetVersion: '1.21.100',
+			hashSeed: 0
 		},
 		packs: {
 			behavior: 'behavior',
+			behaviorModule: 'behavior-module',
 			script: 'script',
 			resources: 'resources',
 			resourcesModule: 'module'

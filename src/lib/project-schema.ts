@@ -190,6 +190,7 @@ export function parseProjectDocument(value: unknown): ProjectDocument {
 	const packs = object(data.packs, 'packs');
 	const packIdentities = {
 		behavior: uuid(packs.behavior, 'packs.behavior'),
+		behaviorModule: uuid(packs.behaviorModule, 'packs.behaviorModule'),
 		script: uuid(packs.script, 'packs.script'),
 		resources: uuid(packs.resources, 'packs.resources'),
 		resourcesModule: uuid(packs.resourcesModule, 'packs.resourcesModule')
@@ -231,7 +232,8 @@ export function parseProjectDocument(value: unknown): ProjectDocument {
 			description: string(metadata.description, 'description'),
 			version: string(metadata.version, 'version'),
 			entryPageId: string(metadata.entryPageId, 'entryPageId'),
-			targetVersion: string(metadata.targetVersion, 'targetVersion')
+			targetVersion: string(metadata.targetVersion, 'targetVersion'),
+			hashSeed: integer(metadata.hashSeed, 'hashSeed')
 		},
 		packs: packIdentities,
 		pages,

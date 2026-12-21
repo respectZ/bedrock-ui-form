@@ -7,6 +7,7 @@ export type ProjectMetadata = {
 	version: string;
 	entryPageId: string;
 	targetVersion: string;
+	hashSeed: number;
 };
 
 export function createProjectMetadata(
@@ -19,7 +20,8 @@ export function createProjectMetadata(
 		description: '',
 		version: '1.0.0',
 		entryPageId: '',
-		targetVersion: SUPPORTED_TARGET_VERSION
+		targetVersion: SUPPORTED_TARGET_VERSION,
+		hashSeed: Math.floor(Math.random() * 0xffffffff)
 	};
 }
 

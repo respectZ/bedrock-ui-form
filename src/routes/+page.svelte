@@ -16,11 +16,9 @@
 	import ProjectSettingsDialog from '../components/editor/ProjectSettingsDialog.svelte';
 	import FileMenu, { type FileAction } from '../components/editor/FileMenu.svelte';
 	import ExportDialog from '../components/editor/ExportDialog.svelte';
-	import MinecraftGuideDialog from '../components/editor/MinecraftGuideDialog.svelte';
 	import SaveProjectDialog from '../components/editor/SaveProjectDialog.svelte';
 	import ConfirmProjectDialog from '../components/editor/ConfirmProjectDialog.svelte';
 	import { encodeProjectFile, decodeProjectFile } from '#lib/project-file.ts';
-	import { buildMcaddon } from '#lib/mcaddon.ts';
 	import { ProjectRecovery } from '#lib/project-recovery.ts';
 	import {
 		fileSaveSupported,
@@ -47,6 +45,7 @@
 	import { ProjectHistory } from '#lib/project-history.ts';
 	import { createPageDraft, type PageDraft } from '../components/editor/page-drafts';
 	import { Layers, Images, Plus, X } from '@lucide/svelte';
+	import { BedrockProject, type BedrockExportFormat } from '#lib/bedrock/project.ts';
 
 	type EditorTexture = ProjectTexture & { src: string };
 	type ButtonTarget = Pick<PageDraft['button1'], 'action' | 'targetPage'>;
@@ -212,10 +211,8 @@
 	let projectDialog = $state<'create' | 'settings' | null>(null);
 	let projectReturnFocus = $state<HTMLElement | null>(null);
 	let projectInitialField = $state('Project name');
-	let exportDialogOpen = $state(false);
+	let exportFormat = $state<BedrockExportFormat | null>(null);
 	let exportReturnFocus = $state<HTMLElement | null>(null);
-	let guideOpen = $state(false);
-	let guideReturnFocus = $state<HTMLElement | null>(null);
 	let exportIssues = $derived(validateProject(project, assets));
 	const generatedVersions = new SvelteMap<string, string>();
 	const recovery = new ProjectRecovery();
@@ -352,8 +349,7 @@
 			fileBusy ||
 			projectDialog ||
 			saveDialogOpen ||
-			exportDialogOpen ||
-			guideOpen ||
+			exportFormat ||
 			pendingOpen ||
 			operationError
 		)
@@ -514,24 +510,21 @@
 			saveError = '';
 			await tick();
 			saveDialogOpen = true;
-		} else if (action === 'export') {
+		} else if (action === 'export' || action === 'export-source') {
 			exportReturnFocus = trigger;
 			await tick();
-			exportDialogOpen = true;
-		} else if (action === 'guide') {
-			guideReturnFocus = trigger;
-			await tick();
-			guideOpen = true;
+			exportFormat = action === 'export' ? 'mcaddon' : 'source';
 		}
 	}
 
-	async function exportAddon() {
+	async function exportAddon(format: BedrockExportFormat) {
 		if (fileBusy) throw new Error('Another file operation is still running.');
 		fileBusy = true;
 		try {
 			const snapshot = $state.snapshot(project);
-			const filename = `${safeFileStem(snapshot.metadata.name)}.mcaddon`;
-			const archive = await buildMcaddon(snapshot, assets);
+			const filename = `${safeFileStem(snapshot.metadata.name)}.${format === 'mcaddon' ? 'mcaddon' : 'zip'}`;
+			const bedrockProject = await BedrockProject.fromProjectDocument(snapshot, assets, format);
+			const archive = bedrockProject.export();
 			if (disposed) throw new Error('The project closed before export finished.');
 			downloadBlob(archive, filename);
 			generatedVersions.set(
@@ -547,7 +540,7 @@
 	async function showExportIssue(issue: ProjectIssue) {
 		if (!issue.pageId && !issue.textureId && issue.field !== 'Pages') {
 			previewSession++;
-			exportDialogOpen = false;
+			exportFormat = null;
 			await openProjectDialog('settings', exportReturnFocus, issue.field);
 			return;
 		}
@@ -580,7 +573,7 @@
 		target ??= pageList.querySelector<HTMLButtonElement>('[aria-current="page"]');
 		target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		exportReturnFocus = target ?? exportReturnFocus;
-		exportDialogOpen = false;
+		exportFormat = null;
 	}
 
 	async function openProjectDialog(
@@ -958,24 +951,18 @@
 			onconfirm={applyProjectMetadata}
 		/>
 	{/if}
-	{#if exportDialogOpen}
+	{#if exportFormat}
 		<ExportDialog
+			format={exportFormat}
 			metadata={projectMetadata}
 			pageCount={pages.length}
 			textureCount={availableTextures.length}
 			issues={exportIssues}
 			returnFocusTo={exportReturnFocus}
 			previousVersion={generatedVersions.get(project.packs.behavior) ?? null}
-			onexport={exportAddon}
-			onclose={() => (exportDialogOpen = false)}
+			onexport={() => exportAddon(exportFormat!)}
+			onclose={() => (exportFormat = null)}
 			onissue={showExportIssue}
-		/>
-	{/if}
-	{#if guideOpen}
-		<MinecraftGuideDialog
-			{project}
-			returnFocusTo={guideReturnFocus}
-			onclose={() => (guideOpen = false)}
 		/>
 	{/if}
 	<input

@@ -42,6 +42,9 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.70.0",
+		"@minecraft/server": "^2.11.0",
+		"@minecraft/server-ui": "^2.3.0",
+		"esbuild-wasm": "^0.28.2",
 		"fflate": "^0.8.3"
 	}
 }
