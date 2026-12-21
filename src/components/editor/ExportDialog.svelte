@@ -11,7 +11,6 @@
 		textureCount,
 		issues,
 		returnFocusTo,
-		previousVersion = null,
 		onclose,
 		onissue,
 		onexport
@@ -22,7 +21,6 @@
 		textureCount: number;
 		issues: readonly ProjectIssue[];
 		returnFocusTo: HTMLElement | null;
-		previousVersion?: string | null;
 		onclose: () => void;
 		onissue: (issue: ProjectIssue) => void;
 		onexport: () => Promise<string>;
@@ -31,7 +29,6 @@
 	let result = $state('');
 	let closeButton = $state<HTMLButtonElement>()!;
 	let blocked = $derived(issues.some((issue) => issue.severity === 'error'));
-	let sameVersion = $derived(previousVersion === metadata.version.split('.').map(Number).join('.'));
 	let label = $derived(format === 'mcaddon' ? 'Export .mcaddon' : 'Export packs + TypeScript');
 	async function generate() {
 		if (blocked || stage === 'working') return;
@@ -169,9 +166,6 @@
 	dt,
 	.export-help {
 		color: var(--color-surface-300);
-	}
-	.version-warning {
-		color: var(--color-warning-300);
 	}
 	ul {
 		display: flex;
